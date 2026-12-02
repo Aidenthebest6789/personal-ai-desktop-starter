@@ -116,8 +116,8 @@ app.whenReady().then(() => {
   });
 
   // Get settings
-  ipcMain.handle("settings:get", () => {
-    const s = storage.readSettings();
+  ipcMain.handle("settings:get", async () => {
+    const s = await storage.readSettings();
 
     return {
       model: s.model || DEFAULT_MODEL,
@@ -137,7 +137,7 @@ app.whenReady().then(() => {
 
   // Send chat message to Groq
   ipcMain.handle("chat:send", async (_event, payload) => {
-    const settings = storage.readSettings();
+    const settings = await storage.readSettings();
 
     if (!settings.apiKey) {
       throw new Error("Add your Groq API key in Settings first.");

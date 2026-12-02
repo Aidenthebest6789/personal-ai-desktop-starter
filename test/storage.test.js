@@ -21,11 +21,11 @@ function createTestStorage(t, available = true) {
   return { storage: createStorage({ userDataPath: () => directory, safeStorage }), directory };
 }
 
-test("settings and encrypted API key survive a new storage instance", t => {
+test("settings and encrypted API key survive a new storage instance", async t => {
   const { storage, directory } = createTestStorage(t);
-  storage.saveSettings({ apiKey: "  secret-key  ", model: "  vendor/model  " });
+  await storage.saveSettings({ apiKey: "  secret-key  ", model: "  vendor/model  " });
 
-  const saved = JSON.parse(fs.readFileSync(path.join(directory, "settings.json"), "utf8"));
+  const saved = JSON.parse(await fs.promises.readFile(path.join(directory, "settings.json"), "utf8"));
   assert.equal(saved.encryptedKey, Buffer.from("encrypted:secret-key").toString("base64"));
   assert.equal(saved.model, "vendor/model");
   assert.equal(JSON.stringify(saved).includes("secret-key"), false);
@@ -42,29 +42,42 @@ test("settings and encrypted API key survive a new storage instance", t => {
       }
     }
   });
-  assert.deepEqual(reopened.readSettings(), {
+  assert.deepEqual(await reopened.readSettings(), {
     apiKey: "secret-key",
     model: "vendor/model",
     baseUrl: "https://api.groq.com/openai/v1"
   });
 });
 
-test("blank key preserves the existing encrypted key while updating the model", t => {
+test("blank key preserves the existing encrypted key while updating the model", async t => {
   const { storage } = createTestStorage(t);
-  storage.saveSettings({ apiKey: "secret-key", model: "vendor/first" });
-  storage.saveSettings({ apiKey: "   ", model: "vendor/second" });
+  await storage.saveSettings({ apiKey: "secret-key", model: "vendor/first" });
+  await storage.saveSettings({ apiKey: "   ", model: "vendor/second" });
 
-  assert.deepEqual(storage.readSettings(), {
+  assert.deepEqual(await storage.readSettings(), {
     apiKey: "secret-key",
     model: "vendor/second",
     baseUrl: "https://api.groq.com/openai/v1"
   });
 });
 
-test("unavailable secure storage and corrupt settings fail without overwriting data", t => {
+test("overlapping settings saves preserve a newly saved key", async t => {
+  const { storage } = createTestStorage(t);
+  const saveKey = storage.saveSettings({ apiKey: "secret-key", model: "vendor/first" });
+  const updateModel = storage.saveSettings({ apiKey: "", model: "vendor/second" });
+
+  await Promise.all([saveKey, updateModel]);
+  assert.deepEqual(await storage.readSettings(), {
+    apiKey: "secret-key",
+    model: "vendor/second",
+    baseUrl: "https://api.groq.com/openai/v1"
+  });
+});
+
+test("unavailable secure storage and corrupt settings fail without overwriting data", async t => {
   const unavailable = createTestStorage(t, false);
-  assert.throws(
-    () => unavailable.storage.saveSettings({ apiKey: "secret-key", model: "vendor/model" }),
+  await assert.rejects(
+    unavailable.storage.saveSettings({ apiKey: "secret-key", model: "vendor/model" }),
     /secure storage is unavailable/
   );
   assert.equal(fs.existsSync(path.join(unavailable.directory, "settings.json")), false);
@@ -72,15 +85,25 @@ test("unavailable secure storage and corrupt settings fail without overwriting d
   const corrupt = createTestStorage(t);
   const settingsFile = path.join(corrupt.directory, "settings.json");
   fs.writeFileSync(settingsFile, "{broken", "utf8");
-  assert.throws(
-    () => corrupt.storage.saveSettings({ apiKey: "", model: "vendor/model" }),
+  await assert.rejects(
+    corrupt.storage.saveSettings({ apiKey: "", model: "vendor/model" }),
     /invalid JSON/
   );
   assert.equal(fs.readFileSync(settingsFile, "utf8"), "{broken");
 });
 
-test("empty model uses the default model", t => {
+test("empty model uses the default model", async t => {
   const { storage } = createTestStorage(t);
-  assert.equal(storage.saveSettings({ apiKey: "", model: " " }).model, DEFAULT_MODEL);
-  assert.equal(storage.readSettings().model, DEFAULT_MODEL);
+  assert.equal((await storage.saveSettings({ apiKey: "", model: " " })).model, DEFAULT_MODEL);
+  assert.equal((await storage.readSettings()).model, DEFAULT_MODEL);
+});
+
+test("overlapping history saves are asynchronous and preserve call order", async t => {
+  const { storage } = createTestStorage(t);
+  const firstSave = storage.saveHistory([{ role: "user", content: "first" }]);
+  const secondSave = storage.saveHistory([{ role: "user", content: "second" }]);
+
+  assert.equal(typeof firstSave.then, "function");
+  await Promise.all([firstSave, secondSave]);
+  assert.deepEqual(await storage.loadHistory(), [{ role: "user", content: "second" }]);
 });
