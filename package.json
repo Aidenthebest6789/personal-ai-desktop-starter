@@ -47,6 +47,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
+      "runAfterFinish": true,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true

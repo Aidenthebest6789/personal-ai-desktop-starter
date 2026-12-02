@@ -1,5 +1,5 @@
 
-const { app, BrowserWindow, ipcMain, safeStorage } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const { createStorage } = require("./storage");
@@ -58,6 +58,7 @@ function createWindow() {
     height: 780,
     minWidth: 820,
     minHeight: 600,
+    show: false,
     backgroundColor: "#11131a",
     title: "Personal AI",
     webPreferences: {
@@ -66,6 +67,22 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true
     }
+  });
+
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.show();
+    mainWindow.focus();
+  });
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, url, isMainFrame) => {
+    if (!isMainFrame) return;
+    const message = `Personal AI could not load its window (${errorCode}): ${errorDescription}\n\n${url}`;
+    console.error(message);
+    dialog.showErrorBox("Personal AI could not start", message);
+  });
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    const message = `The app window stopped unexpectedly (${details.reason}).`;
+    console.error(message, details);
+    dialog.showErrorBox("Personal AI stopped unexpectedly", message);
   });
 
   mainWindow.loadFile(path.join(__dirname, "index.html"));
