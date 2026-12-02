@@ -3,6 +3,7 @@ const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require("electron")
 const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const { createStorage } = require("./storage");
+const { getUpdateCheckStatus } = require("./update-status");
 
 let mainWindow;
 autoUpdater.autoDownload = false;
@@ -95,8 +96,9 @@ app.whenReady().then(() => {
       return { status: "development", message: "Update checks are available in the installed app." };
     }
     try {
-      await autoUpdater.checkForUpdates();
-      return { status: "checking", message: "Checking for updates…" };
+      const status = getUpdateCheckStatus(await autoUpdater.checkForUpdates());
+      sendUpdateStatus(status);
+      return status;
     } catch (error) {
       const result = { status: "error", message: error.message || "Update check failed." };
       sendUpdateStatus(result);
