@@ -1,0 +1,99 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const root = path.resolve(__dirname, "..");
+const packageJson = require(path.join(root, "package.json"));
+const repository = "Aidenthebest6789/personal-ai-desktop-starter";
+const version = process.argv[2];
+
+function run(command, args, capture = false) {
+  const result = spawnSync(command, args, {
+    cwd: root,
+    encoding: "utf8",
+    shell: process.platform === "win32" && command === "npm",
+    stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit"
+  });
+  if (result.error) throw new Error(`${command} could not run: ${result.error.message}`);
+  if (result.status !== 0) {
+    const details = capture ? `${result.stdout || ""}${result.stderr || ""}`.trim() : "";
+    throw new Error(`${command} ${args.join(" ")} failed${details ? `:\n${details}` : "."}`);
+  }
+  return capture ? result.stdout.trim() : "";
+}
+
+function versionParts(value) {
+  if (!/^\d+\.\d+\.\d+$/.test(value || "")) return null;
+  return value.split(".").map(Number);
+}
+
+function main() {
+  const nextVersion = versionParts(version);
+  const currentVersion = versionParts(packageJson.version);
+  if (!nextVersion || !currentVersion) {
+    throw new Error("Provide a release version in major.minor.patch format, such as 1.0.2.");
+  }
+  const firstDifference = nextVersion.findIndex((part, index) => part !== currentVersion[index]);
+  const isOlder = firstDifference !== -1 && nextVersion[firstDifference] < currentVersion[firstDifference];
+  if (isOlder) throw new Error(`Version ${version} must not be older than ${packageJson.version}.`);
+  const initialRelease = firstDifference === -1;
+
+  const status = run("git", ["status", "--porcelain"], true);
+  if (status) throw new Error("Commit or discard all existing changes before publishing a release.");
+  const origin = run("git", ["remote", "get-url", "origin"], true);
+  if (!origin.toLowerCase().includes(repository.toLowerCase())) {
+    throw new Error(`The origin remote must point to https://github.com/${repository}.`);
+  }
+  run("gh", ["auth", "status"]);
+  const visibility = run("gh", ["repo", "view", repository, "--json", "visibility", "--jq", ".visibility"], true);
+  if (visibility !== "PUBLIC") {
+    throw new Error("The GitHub Releases repository must be public so installed apps can update without a token.");
+  }
+
+  if (!initialRelease) run("npm", ["version", version, "--no-git-tag-version"]);
+  run("npm", ["test"]);
+  run("npm", ["run", "build"]);
+
+  const installer = `dist/Personal-AI-Setup-${version}.exe`;
+  const artifacts = [
+    installer,
+    `${installer}.blockmap`,
+    "dist/latest.yml"
+  ];
+  for (const artifact of artifacts) {
+    if (!fs.existsSync(path.join(root, artifact))) {
+      throw new Error(`Build output is missing ${artifact}.`);
+    }
+  }
+
+  const tag = `v${version}`;
+  run("git", ["add", "package.json", "package-lock.json"]);
+  if (!initialRelease) {
+    run("git", [
+      "commit",
+      "-m",
+      `Release ${tag}\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`
+    ]);
+  }
+  run("git", ["tag", "-a", tag, "-m", `Release ${tag}`]);
+  run("git", ["push", "origin", "HEAD"]);
+  run("git", ["push", "origin", tag]);
+  run("gh", [
+    "release",
+    "create",
+    tag,
+    ...artifacts,
+    "--title",
+    `Personal AI ${tag}`,
+    "--generate-notes",
+    "--latest"
+  ]);
+  console.log(`Published ${tag}. Installed copies will find it on their next update check.`);
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(`Release failed: ${error.message}`);
+  process.exitCode = 1;
+}

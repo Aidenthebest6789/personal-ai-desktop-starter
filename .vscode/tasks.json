@@ -1,0 +1,54 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Personal AI: Create public GitHub repository",
+      "type": "shell",
+      "command": "gh",
+      "args": [
+        "repo",
+        "create",
+        "Aidenthebest6789/personal-ai-desktop-starter",
+        "--public",
+        "--source",
+        ".",
+        "--remote",
+        "origin",
+        "--push"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Personal AI: Build Windows installer",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "build"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Personal AI: Publish update",
+      "type": "shell",
+      "command": "npm",
+      "args": ["run", "release", "--", "${input:releaseVersion}"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "releaseVersion",
+      "type": "promptString",
+      "description": "Release version (first release 1.0.1; next release 1.0.2)",
+      "default": "1.0.1"
+    }
+  ]
+}

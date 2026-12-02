@@ -1,0 +1,202 @@
+
+const { app, BrowserWindow, ipcMain, safeStorage } = require("electron");
+const { autoUpdater } = require("electron-updater");
+const path = require("path");
+const { createStorage } = require("./storage");
+
+let mainWindow;
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = false;
+
+const storage = createStorage({
+  userDataPath: () => app.getPath("userData"),
+  safeStorage
+});
+
+const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+
+function sendUpdateStatus(status) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("updates:status", status);
+  }
+}
+
+autoUpdater.on("checking-for-update", () => {
+  sendUpdateStatus({ status: "checking", message: "Checking for updates…" });
+});
+autoUpdater.on("update-available", info => {
+  sendUpdateStatus({
+    status: "available",
+    version: info.version,
+    message: `Version ${info.version} is available.`
+  });
+});
+autoUpdater.on("update-not-available", () => {
+  sendUpdateStatus({ status: "current", message: "You’re up to date." });
+});
+autoUpdater.on("download-progress", progress => {
+  sendUpdateStatus({
+    status: "downloading",
+    message: `Downloading update… ${Math.round(progress.percent)}%`
+  });
+});
+autoUpdater.on("update-downloaded", info => {
+  sendUpdateStatus({
+    status: "downloaded",
+    version: info.version,
+    message: `Version ${info.version} is ready to install.`
+  });
+});
+autoUpdater.on("error", error => {
+  sendUpdateStatus({ status: "error", message: error.message || "Update check failed." });
+});
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1180,
+    height: 780,
+    minWidth: 820,
+    minHeight: 600,
+    backgroundColor: "#11131a",
+    title: "Personal AI",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+
+  mainWindow.loadFile(path.join(__dirname, "index.html"));
+}
+
+app.whenReady().then(() => {
+  ipcMain.handle("app:version", () => app.getVersion());
+  ipcMain.handle("updates:check", async () => {
+    if (!app.isPackaged) {
+      return { status: "development", message: "Update checks are available in the installed app." };
+    }
+    try {
+      await autoUpdater.checkForUpdates();
+      return { status: "checking", message: "Checking for updates…" };
+    } catch (error) {
+      const result = { status: "error", message: error.message || "Update check failed." };
+      sendUpdateStatus(result);
+      return result;
+    }
+  });
+  ipcMain.handle("updates:download", async () => {
+    if (!app.isPackaged) throw new Error("Install the app to download updates.");
+    await autoUpdater.downloadUpdate();
+    return true;
+  });
+  ipcMain.handle("updates:install", () => {
+    if (!app.isPackaged) throw new Error("Install the app to apply updates.");
+    autoUpdater.quitAndInstall();
+  });
+
+  // Get settings
+  ipcMain.handle("settings:get", () => {
+    const s = storage.readSettings();
+
+    return {
+      model: s.model || DEFAULT_MODEL,
+      hasApiKey: Boolean(s.apiKey),
+      provider: "Groq"
+    };
+  });
+
+  // Save settings
+  ipcMain.handle("settings:save", (_event, settings) => {
+    return storage.saveSettings({
+      ...settings,
+      baseUrl: GROQ_BASE_URL,
+      model: settings.model || DEFAULT_MODEL
+    });
+  });
+
+  // Send chat message to Groq
+  ipcMain.handle("chat:send", async (_event, payload) => {
+    const settings = storage.readSettings();
+
+    if (!settings.apiKey) {
+      throw new Error("Add your Groq API key in Settings first.");
+    }
+
+    const messages = Array.isArray(payload.messages)
+      ? payload.messages
+      : [];
+
+    const response = await fetch(
+      `${GROQ_BASE_URL}/chat/completions`,
+      {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${settings.apiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: settings.model || DEFAULT_MODEL,
+          messages: messages.map(m => ({
+            role: ["assistant", "system"].includes(m.role)
+              ? m.role
+              : "user",
+            content: String(m.content || "")
+          })),
+          temperature: 0.7,
+          max_tokens: 2048
+        })
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      if (response.status === 401) {
+        throw new Error("Invalid Groq API key. Check your key in Settings.");
+      }
+
+      if (response.status === 429) {
+        throw new Error(
+          "Groq rate limit reached. Wait for your limit to reset or check your Groq usage."
+        );
+      }
+
+      throw new Error(
+        data?.error?.message ||
+        `Groq request failed (${response.status}).`
+      );
+    }
+
+    return (
+      data?.choices?.[0]?.message?.content ||
+      "The model returned an empty response."
+    );
+  });
+
+  // Chat history
+  ipcMain.handle("history:load", () => storage.loadHistory());
+  ipcMain.handle("history:save", (_event, history) =>
+    storage.saveHistory(history)
+  );
+
+  createWindow();
+  mainWindow.webContents.once("did-finish-load", () => {
+    if (app.isPackaged) autoUpdater.checkForUpdates().catch(error => {
+      sendUpdateStatus({ status: "error", message: error.message || "Update check failed." });
+    });
+  });
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});

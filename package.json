@@ -1,0 +1,61 @@
+{
+  "name": "personal-ai-desktop",
+  "version": "1.0.1",
+  "description": "A private personal AI desktop assistant",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Aidenthebest6789/personal-ai-desktop-starter.git"
+  },
+  "main": "src/main.js",
+  "author": "Private",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win nsis",
+    "test": "node --test",
+    "release": "node scripts/release.js"
+  },
+  "devDependencies": {
+    "electron": "^40.1.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "local.personalaidesktop",
+    "productName": "Personal AI",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Personal-AI-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Aidenthebest6789",
+        "repo": "personal-ai-desktop-starter",
+        "releaseType": "release"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "allowScripts": {
+    "electron@40.10.6": true
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
