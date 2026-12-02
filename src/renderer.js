@@ -147,7 +147,10 @@ function showUpdateStatus(update) {
 
   if (status === "available") {
     $("latestVersion").textContent = update.version || "Available";
-    setUpdateAction("download", `Download v${update.version}`);
+    if (typeof update.releaseNotes !== "string" || !update.releaseNotes.trim()) {
+      $("releaseNotesText").textContent = "Release notes are not available for this version.";
+    }
+    setUpdateAction("download", update.version ? `Download v${update.version}` : "Download update");
     $("whatsNew").hidden = false;
     return;
   }
