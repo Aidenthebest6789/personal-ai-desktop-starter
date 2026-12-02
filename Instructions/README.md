@@ -15,18 +15,30 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
    git push origin main
    ```
 
-3. Publish a version higher than the latest release. GitHub's latest release and this project's current version are `1.0.7`, so the next release is:
+3. Publish a version higher than the latest release. GitHub's latest release and this project's current version are `1.0.8`, so the next release is:
 
    ```powershell
-   npm run release -- 1.0.8
+   npm run release -- 1.0.9
    ```
 
-For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`1.0.9`, `1.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
+The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. The in-app **Download** and **Restart to update** flow updates the existing installation. You do not need to manually run setup for each update.
+
+For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`1.0.10`, `1.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
 
 ## Update the installed app
 
 Once a newer release is published, open **Settings → About Personal AI → Check for updates**. Review **What's new?**, choose **Download**, then **Restart to update**. A version already at the latest release will report that it is up to date. Keep the GitHub repository public so installed copies can check updates without a token.
 
-The installed app checks for updates on launch as well. If your installed copy does not offer the available update, install the current `1.0.7` release once; use in-app updates for later versions.
+The installed app checks for updates on launch as well. If your installed copy does not offer the available update, install the current `1.0.8` release once; use in-app updates for later versions.
+
+If an installed copy cannot open, close its error dialog and repair it from the terminal using the latest published installer:
+
+```powershell
+$tag = gh release view --repo Aidenthebest6789/personal-ai-desktop-starter --json tagName --jq .tagName
+$version = $tag.TrimStart('v')
+gh release download $tag --repo Aidenthebest6789/personal-ai-desktop-starter --pattern 'Personal-AI-App-Setup.exe' --dir $env:TEMP
+if ($LASTEXITCODE -ne 0) { throw 'Could not download the latest installer.' }
+Start-Process (Join-Path $env:TEMP 'Personal-AI-App-Setup.exe')
+```
 
 Never put a Groq API key, GitHub token, or signing certificate/password in source files or commits.

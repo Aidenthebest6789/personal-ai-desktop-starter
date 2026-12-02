@@ -68,6 +68,7 @@ function createWindow() {
     minHeight: 600,
     show: false,
     backgroundColor: "#11131a",
+    icon: path.join(__dirname, "assets", "personal-ai-app-icon.ico"),
     title: "Personal AI",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

@@ -1,6 +1,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const { spawnSync } = require("node:child_process");
+const asar = require("@electron/asar");
 
 const root = path.resolve(__dirname, "..");
 const packageJson = require(path.join(root, "package.json"));
@@ -25,6 +27,22 @@ function run(command, args, capture = false) {
 function versionParts(value) {
   if (!/^\d+\.\d+\.\d+$/.test(value || "")) return null;
   return value.split(".").map(Number);
+}
+
+function validatePackagedStorage() {
+  const sourcePath = path.join(root, "src", "storage.js");
+  const archivePath = path.join(root, "dist", "win-unpacked", "resources", "app.asar");
+  const source = fs.readFileSync(sourcePath, "utf8");
+  const packaged = asar.extractFile(archivePath, "src/storage.js").toString("utf8");
+
+  if (packaged !== source) {
+    throw new Error("The packaged storage.js does not match src/storage.js.");
+  }
+  try {
+    new vm.Script(packaged, { filename: "src/storage.js" });
+  } catch (error) {
+    throw new Error(`The packaged storage.js is invalid: ${error.message}`, { cause: error });
+  }
 }
 
 function main() {
@@ -53,8 +71,9 @@ function main() {
   if (!initialRelease) run("npm", ["version", version, "--no-git-tag-version"]);
   run("npm", ["test"]);
   run("npm", ["run", "build"]);
+  validatePackagedStorage();
 
-  const installer = `dist/Personal-AI-Setup-${version}.exe`;
+  const installer = "dist/Personal-AI-App-Setup.exe";
   const artifacts = [
     installer,
     `${installer}.blockmap`,
@@ -64,6 +83,11 @@ function main() {
     if (!fs.existsSync(path.join(root, artifact))) {
       throw new Error(`Build output is missing ${artifact}.`);
     }
+  }
+  const updateMetadata = fs.readFileSync(path.join(root, "dist", "latest.yml"), "utf8");
+  const installerName = path.basename(installer);
+  if (!updateMetadata.includes(`url: ${installerName}`) || !updateMetadata.includes(`path: ${installerName}`)) {
+    throw new Error("The update metadata does not point to the installer asset.");
   }
 
   const tag = `v${version}`;
