@@ -4,6 +4,7 @@ contextBridge.exposeInMainWorld("personalAI", {
   getSettings: () => ipcRenderer.invoke("settings:get"),
   saveSettings: (settings) => ipcRenderer.invoke("settings:save", settings),
   getAppVersion: () => ipcRenderer.invoke("app:version"),
+  getStartupUpdateResult: () => ipcRenderer.invoke("updates:startup-result"),
   checkForUpdates: () => ipcRenderer.invoke("updates:check"),
   downloadUpdate: () => ipcRenderer.invoke("updates:download"),
   installUpdate: () => ipcRenderer.invoke("updates:install"),

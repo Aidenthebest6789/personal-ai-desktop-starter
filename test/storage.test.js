@@ -107,3 +107,27 @@ test("overlapping history saves are asynchronous and preserve call order", async
   await Promise.all([firstSave, secondSave]);
   assert.deepEqual(await storage.loadHistory(), [{ role: "user", content: "second" }]);
 });
+
+test("update outcome reports successful version change and consumes the marker", async t => {
+  const { storage, directory } = createTestStorage(t);
+  await storage.recordPendingUpdate("1.0.4", "1.0.5");
+
+  assert.deepEqual(await storage.consumeUpdateResult("1.0.5"), {
+    type: "success",
+    title: "Personal AI has officially updated!",
+    message: "You are now running version 1.0.5."
+  });
+  assert.equal(fs.existsSync(path.join(directory, "update-result.json")), false);
+  assert.equal(await storage.consumeUpdateResult("1.0.5"), null);
+});
+
+test("update outcome reports failed install with reason after restart", async t => {
+  const { storage } = createTestStorage(t);
+  await storage.recordUpdateFailure("1.0.4", "1.0.5", "Installer could not be started.");
+
+  assert.deepEqual(await storage.consumeUpdateResult("1.0.4"), {
+    type: "failure",
+    title: "Personal AI failed to update",
+    message: "Installer could not be started."
+  });
+});

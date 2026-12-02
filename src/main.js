@@ -6,6 +6,8 @@ const { createStorage } = require("./storage");
 const { getUpdateCheckStatus } = require("./update-status");
 
 let mainWindow;
+let availableUpdateVersion = null;
+let downloadedUpdateVersion = null;
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 
@@ -27,30 +29,35 @@ autoUpdater.on("checking-for-update", () => {
   sendUpdateStatus({ status: "checking", message: "Checking for updates…" });
 });
 autoUpdater.on("update-available", info => {
-  sendUpdateStatus({
-    status: "available",
-    version: info.version,
-    message: `Version ${info.version} is available.`
-  });
+  availableUpdateVersion = info.version;
+  sendUpdateStatus(getUpdateCheckStatus({ isUpdateAvailable: true, updateInfo: info }));
 });
-autoUpdater.on("update-not-available", () => {
-  sendUpdateStatus({ status: "current", message: "You’re up to date." });
+autoUpdater.on("update-not-available", info => {
+  availableUpdateVersion = null;
+  sendUpdateStatus(getUpdateCheckStatus({ isUpdateAvailable: false, updateInfo: info }));
 });
 autoUpdater.on("download-progress", progress => {
   sendUpdateStatus({
     status: "downloading",
+    percent: Math.round(progress.percent),
     message: `Downloading update… ${Math.round(progress.percent)}%`
   });
 });
 autoUpdater.on("update-downloaded", info => {
+  downloadedUpdateVersion = info.version;
   sendUpdateStatus({
+    ...getUpdateCheckStatus({ isUpdateAvailable: true, updateInfo: info }),
     status: "downloaded",
-    version: info.version,
     message: `Version ${info.version} is ready to install.`
   });
 });
 autoUpdater.on("error", error => {
-  sendUpdateStatus({ status: "error", message: error.message || "Update check failed." });
+  sendUpdateStatus({
+    status: "error",
+    version: availableUpdateVersion,
+    canRetryDownload: Boolean(availableUpdateVersion),
+    message: error.message || "Update check failed."
+  });
 });
 
 function createWindow() {
@@ -91,14 +98,22 @@ function createWindow() {
 
 app.whenReady().then(() => {
   ipcMain.handle("app:version", () => app.getVersion());
+  ipcMain.handle("updates:startup-result", () => storage.consumeUpdateResult(app.getVersion()));
   ipcMain.handle("updates:check", async () => {
     if (!app.isPackaged) {
       return { status: "development", message: "Update checks are available in the installed app." };
     }
     try {
-      const status = getUpdateCheckStatus(await autoUpdater.checkForUpdates());
-      sendUpdateStatus(status);
-      return status;
+      autoUpdater.checkForUpdates().catch(error => {
+        const result = {
+          status: "error",
+          version: availableUpdateVersion,
+          canRetryDownload: Boolean(availableUpdateVersion),
+          message: error.message || "Update check failed."
+        };
+        sendUpdateStatus(result);
+      });
+      return { status: "checking", message: "Checking for updates…" };
     } catch (error) {
       const result = { status: "error", message: error.message || "Update check failed." };
       sendUpdateStatus(result);
@@ -107,12 +122,26 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("updates:download", async () => {
     if (!app.isPackaged) throw new Error("Install the app to download updates.");
-    await autoUpdater.downloadUpdate();
-    return true;
+    if (!availableUpdateVersion) throw new Error("Check for updates before downloading.");
+    const targetVersion = availableUpdateVersion;
+    try {
+      await autoUpdater.downloadUpdate();
+      return true;
+    } catch (error) {
+      try {
+        await storage.recordUpdateFailure(app.getVersion(), targetVersion, error.message);
+      } catch (saveError) {
+        console.error("Could not save the failed update result.", saveError);
+      }
+      throw error;
+    }
   });
-  ipcMain.handle("updates:install", () => {
+  ipcMain.handle("updates:install", async () => {
     if (!app.isPackaged) throw new Error("Install the app to apply updates.");
+    if (!downloadedUpdateVersion) throw new Error("Download an update before installing it.");
+    await storage.recordPendingUpdate(app.getVersion(), downloadedUpdateVersion);
     autoUpdater.quitAndInstall();
+    return true;
   });
 
   // Get settings

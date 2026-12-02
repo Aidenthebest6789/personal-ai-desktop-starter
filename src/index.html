@@ -47,23 +47,74 @@
     </main>
   </div>
 
+  <aside id="appNotification" class="app-notification hidden" role="status" aria-live="polite">
+    <div>
+      <strong id="appNotificationTitle"></strong>
+      <p id="appNotificationMessage"></p>
+    </div>
+    <button id="dismissAppNotification" class="icon-button" type="button" aria-label="Dismiss notification">×</button>
+  </aside>
+
   <div id="settingsModal" class="modal hidden">
-    <div class="modal-card">
-      <div class="modal-head"><div><span class="eyebrow">CONFIGURATION</span><h2>Settings</h2></div><button id="closeSettings" class="icon-button">×</button></div>
-      <p class="modal-description">Connect your Groq account. Your API key is encrypted using Windows secure storage and kept on this PC.</p>
-      <label for="apiKey">GROQ API key</label>
-      <input id="apiKey" type="password" placeholder="gsk_…" autocomplete="off">
-      <div id="keyStatus" class="field-help">No API key saved yet.</div>
-      <label for="modelInput">Model ID</label>
-      <input id="modelInput" type="text" value="openai/gpt-oss-120b">
-      <div class="field-help">Example: openai/gpt-oss-120b</div>
-      <label>App updates</label>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
-        <button id="checkUpdates" class="primary-button" type="button">Check for updates</button>
-        <button id="updateAction" class="primary-button" type="button" hidden></button>
+    <div class="modal-card settings-window" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <div><span class="eyebrow">PERSONAL AI</span><h2 id="settingsTitle">Settings</h2></div>
+        <button id="closeSettings" class="icon-button" type="button" aria-label="Close settings">×</button>
       </div>
-      <div id="updateStatus" class="field-help" role="status" aria-live="polite">Checking app version…</div>
-      <div class="modal-actions"><span id="settingsStatus" class="field-help"></span><button id="saveSettings" class="primary-button">Save settings</button></div>
+      <div class="settings-layout">
+        <nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
+          <button id="aiSettingsTab" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="aiSettingsPanel">AI Assistance</button>
+          <button id="aboutSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aboutSettingsPanel" tabindex="-1">About Personal AI</button>
+        </nav>
+        <div class="settings-content">
+          <section id="aiSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aiSettingsTab">
+            <span class="eyebrow">CONNECTION</span>
+            <h3>AI Assistance</h3>
+            <p class="modal-description">Connect your Groq account. Your API key is encrypted on this PC and never sent to the app window.</p>
+            <label for="apiKey">Groq API key</label>
+            <input id="apiKey" type="password" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password">
+            <div id="keyStatus" class="field-help">No API key saved yet.</div>
+            <label for="modelInput">Model ID</label>
+            <input id="modelInput" type="text" value="openai/gpt-oss-120b" autocomplete="off">
+            <div class="field-help">Example: openai/gpt-oss-120b</div>
+            <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
+            <div id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></div>
+          </section>
+
+          <section id="aboutSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aboutSettingsTab" hidden>
+            <span class="eyebrow">APP INFORMATION</span>
+            <h3>About Personal AI</h3>
+            <div class="version-card">
+              <div><span class="field-help">Installed version</span><strong id="currentVersion">Checking…</strong></div>
+              <div><span class="field-help">Latest version</span><strong id="latestVersion">Not checked</strong></div>
+            </div>
+            <div class="update-card">
+              <div class="update-heading">
+                <div class="update-spinner hidden" id="updateSpinner" aria-hidden="true"></div>
+                <p id="updateStatus" role="status" aria-live="polite">Ready to check for updates.</p>
+              </div>
+              <progress id="updateProgress" class="update-progress hidden" value="0" max="100" aria-label="Update download progress"></progress>
+              <div class="update-actions">
+                <button id="checkUpdates" class="secondary-button" type="button">Check for updates</button>
+                <button id="updateAction" class="primary-button" type="button" hidden></button>
+                <button id="whatsNew" class="text-button" type="button" hidden aria-expanded="false" aria-controls="releaseNotesPanel">What’s new?</button>
+              </div>
+              <div id="releaseNotesPanel" class="release-notes hidden">
+                <h4>What’s new in this release</h4>
+                <pre id="releaseNotesText"></pre>
+              </div>
+            </div>
+            <div class="about-copy">
+              <strong>Personal AI for your PC</strong>
+              <p>Your API key, settings, and chat history stay on this computer. Updates are delivered from the public GitHub Releases page.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div id="saveSettingsBar" class="settings-save-bar hidden">
+        <div><strong>Unsaved changes</strong><span id="settingsStatus" class="field-help">Save to keep your AI settings on this PC.</span></div>
+        <button id="saveSettings" class="primary-button" type="button">Save settings</button>
+      </div>
     </div>
   </div>
   <script src="renderer.js"></script>

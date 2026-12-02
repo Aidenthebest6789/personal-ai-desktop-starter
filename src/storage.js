@@ -77,6 +77,7 @@ async function readJsonAfterPendingWrite(file, fallback) {
 function createStorage({ userDataPath, safeStorage }) {
   const settingsFile = () => path.join(userDataPath(), "settings.json");
   const historyFile = () => path.join(userDataPath(), "history.json");
+  const updateResultFile = () => path.join(userDataPath(), "update-result.json");
 
   async function readSettings() {
     const raw = await readJsonAfterPendingWrite(settingsFile(), {});
@@ -160,7 +161,64 @@ function createStorage({ userDataPath, safeStorage }) {
     return true;
   }
 
-  return { readSettings, saveSettings, loadHistory, saveHistory };
+  function recordPendingUpdate(fromVersion, targetVersion) {
+    return writeJson(updateResultFile(), { status: "pending", fromVersion, targetVersion });
+  }
+
+  function recordUpdateFailure(fromVersion, targetVersion, reason) {
+    return writeJson(updateResultFile(), {
+      status: "failed",
+      fromVersion,
+      targetVersion,
+      reason
+    });
+  }
+
+  async function consumeUpdateResult(currentVersion) {
+    const file = updateResultFile();
+    const result = await readJsonAfterPendingWrite(file, null);
+    if (!result) return null;
+    if (!result || typeof result !== "object" || !["pending", "failed"].includes(result.status)) {
+      throw new Error("Saved update result has an invalid format.");
+    }
+    await fs.unlink(file);
+
+    if (result.status === "failed") {
+      return {
+        type: "failure",
+        title: "Personal AI failed to update",
+        message: result.reason || `The update to version ${result.targetVersion} failed.`
+      };
+    }
+
+    if (result.status === "pending" && currentVersion === result.targetVersion) {
+      return {
+        type: "success",
+        title: "Personal AI has officially updated!",
+        message: `You are now running version ${currentVersion}.`
+      };
+    }
+
+    if (result.status === "pending") {
+      return {
+        type: "failure",
+        title: "Personal AI failed to update",
+        message: `The update to version ${result.targetVersion} did not finish. Personal AI is still on version ${currentVersion}.`
+      };
+    }
+
+    throw new Error("Saved update result has an invalid format.");
+  }
+
+  return {
+    readSettings,
+    saveSettings,
+    loadHistory,
+    saveHistory,
+    recordPendingUpdate,
+    recordUpdateFailure,
+    consumeUpdateResult
+  };
 }
 
 module.exports = { createStorage, DEFAULT_MODEL };
