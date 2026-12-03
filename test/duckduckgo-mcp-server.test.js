@@ -63,7 +63,7 @@ test("DuckDuckGo MCP server initializes, exposes tools, and stops when disabled"
     spawnCount++;
     assert.equal(command, "uvx");
     assert.deepEqual(args, ["duckduckgo-mcp-server"]);
-    assert.deepEqual(options.stdio, ["pipe", "ignore", "pipe"]);
+    assert.deepEqual(options.stdio, ["pipe", "pipe", "pipe"]);
     queueMicrotask(() => child.emit("spawn"));
     return child;
   });

@@ -20,6 +20,9 @@ const TITLE_LEADING_MARKUP = /^(?:[\s#>*•·\-–—_`]+|\d{1,2}[.)]\s+)/;
 const TITLE_LEADING_QUOTES = /^["'`“”„‘’«»「」『』]+/;
 const TITLE_TRAILING = /[\s"'`“”„‘’«»「」『』.。:：;,，…]+$/;
 
+// The placeholder as it looks after title cleanup strips trailing punctuation.
+const PLACEHOLDER_TITLE = EMPTY_RESPONSE_MESSAGE.replace(TITLE_TRAILING, "").toLowerCase();
+
 function stripReasoning(text) {
   return text
     .replace(REASONING_BLOCK, "")
@@ -83,7 +86,7 @@ function normalizeConversationTitle(value) {
   const firstLine = cleaned.split(/\r?\n/).find(line => line.trim()) ?? "";
   const title = truncateTitle(cleanTitleLine(firstLine).replace(/\s+/g, " ").trim());
 
-  if (!title || title.toLowerCase() === EMPTY_RESPONSE_MESSAGE.toLowerCase()) {
+  if (!title || title.toLowerCase() === PLACEHOLDER_TITLE) {
     throw new Error(TITLE_ERROR_MESSAGE);
   }
   return title;
