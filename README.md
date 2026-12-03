@@ -34,6 +34,7 @@ npm run build
 ```
 
 The installer will be created in `dist` as `Personal-AI-Setup-<version>.exe` and installs for the current Windows user without requiring administrator elevation.
+Before installing, the setup wizard displays the Privacy Policy and Terms of Service. The page starts with **I disagree** selected and requires scrolling to the end and accepting before setup can continue. This gate appears in the installer; it cannot prevent someone from downloading the installer itself from GitHub Releases.
 
 Unsigned installers can still trigger Microsoft Defender SmartScreen warnings. This app cannot bypass those protections: to reduce warnings for downloads, build and distribute it with a trusted code-signing certificate. Configure electron-builder's `CSC_LINK` and `CSC_KEY_PASSWORD` environment variables in a secure release environment; never put the certificate or password in source control. SmartScreen reputation can still take time to establish, and signing does not guarantee that every antivirus product will allow a file.
 
@@ -62,4 +63,4 @@ The sidebar entries for Search, Files and MCP are placeholders in this foundatio
 ## Security notes
 - Do not expose your API key in screenshots or source files.
 - Filesystem and browser automation tools can perform powerful actions. Add explicit permissions and confirmations before enabling them.
-- Your API key, settings and chat history stay on this PC; public GitHub releases expose the app source and installer, not your personal data.
+- Settings and chat history are stored locally on this PC. Chat messages and your API key are sent to Groq when you request AI responses; the first message is also sent to generate a conversation title. Review Groq's privacy policy and avoid including sensitive information in prompts. Public GitHub releases expose the app source and installer, not your local data.

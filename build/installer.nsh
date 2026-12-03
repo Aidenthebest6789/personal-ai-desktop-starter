@@ -4,6 +4,47 @@
 !include "StrFunc.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  !define MUI_LICENSEPAGE_RADIOBUTTONS
+  !define MUI_LICENSEPAGE_RADIOBUTTONS_TEXT_ACCEPT "I accept"
+  !define MUI_LICENSEPAGE_RADIOBUTTONS_TEXT_DECLINE "I disagree"
+  !define MUI_LICENSEPAGE_TEXT_TOP "Read the policy, scroll to the end, and accept to continue."
+  !define MUI_PAGE_CUSTOMFUNCTION_SHOW PersonalAiLicensePageShow
+  !define MUI_PAGE_CUSTOMFUNCTION_LEAVE PersonalAiLicensePageLeave
+
+  Function PersonalAiLicensePageShow
+    FindWindow $R0 "#32770" "" $HWNDPARENT
+    GetDlgItem $R1 $R0 1040
+    SendMessage $R1 ${WM_SETTEXT} 0 "STR:Read the policy, scroll to the end, and accept to continue."
+  FunctionEnd
+
+  Function PersonalAiLicensePageLeave
+    FindWindow $R0 "#32770" "" $HWNDPARENT
+    GetDlgItem $R1 $R0 1034
+    SendMessage $R1 ${BM_GETCHECK} 0 0 $R2
+    ${if} $R2 == ${BST_CHECKED}
+      GetDlgItem $R0 $R0 1000
+      System::Alloc 28
+      Pop $R1
+      System::Call '*$R1(&i4 28, &i4 7, &i4 0, &i4 0, &i4 0, &i4 0, &i4 0)'
+      System::Call 'user32::GetScrollInfo(p $R0, i 1, p $R1)i.r9'
+      ${if} $9 != 0
+        System::Call '*$R1(&i4 .r2, &i4 .r3, &i4 .r4, &i4 .r5, &i4 .r6, &i4 .r7, &i4 .r8)'
+        IntOp $0 $7 + $6
+        IntOp $1 $5 + 1
+      ${else}
+        StrCpy $0 0
+        StrCpy $1 1
+      ${endif}
+      System::Free $R1
+      ${if} $0 < $1
+        FindWindow $R0 "#32770" "" $HWNDPARENT
+        GetDlgItem $R1 $R0 1040
+        SendMessage $R1 ${WM_SETTEXT} 0 "STR:Please scroll to the end of the document before continuing."
+        Abort
+      ${endif}
+    ${endif}
+  FunctionEnd
+
   Var PersonalAiDesktopCheckbox
   Var PersonalAiStartMenuCheckbox
   Var PersonalAiDesktopState

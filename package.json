@@ -1,6 +1,6 @@
 {
   "name": "personal-ai-desktop",
-  "version": "1.0.16",
+  "version": "2.0.0",
   "description": "A private personal AI desktop assistant",
   "repository": {
     "type": "git",
@@ -48,6 +48,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowElevation": false,
+      "license": "LEGAL.txt",
       "installerIcon": "src/assets/personal-ai-app-icon.ico",
       "installerHeaderIcon": "src/assets/personal-ai-app-icon.ico",
       "uninstallerIcon": "src/assets/personal-ai-app-icon.ico",
