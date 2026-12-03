@@ -47,6 +47,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
+      "include": "build/installer.nsh",
       "allowElevation": false,
       "installerIcon": "src/assets/personal-ai-app-icon.ico",
       "installerHeaderIcon": "src/assets/personal-ai-app-icon.ico",
