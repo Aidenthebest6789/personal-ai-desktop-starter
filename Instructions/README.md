@@ -1,6 +1,6 @@
 # Personal AI
 
-Personal AI is a desktop AI chat app for Windows. It connects to Groq with your own API key and keeps your conversations, settings, and memory on your computer.
+Personal AI is a desktop AI chat app for Windows. It connects to Groq with your own API key and keeps your conversations, settings, and memory on your computer. -- YOUR INFORMATION WILL NEVER EVER BE LEAKED NOR FORCED TO BE LEAKED.
 
 ## Features
 
