@@ -21,7 +21,9 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
    npm run release -- 1.0.17
    ```
 
-The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. The in-app **Download** and **Restart to update** flow calls the updater in silent mode. The **Relaunch after updating** option under **Settings → About Personal AI** is on by default and controls whether the updated app opens automatically. Save the setting before installing an update. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
+The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates when they launch and download available updates in the background. Use **Restart to update** under **Settings → About Personal AI** to apply one; users do not need to download and reinstall the setup file for every release. The **Relaunch after updating** option is on by default and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
+
+The assisted installer finish page lets users choose whether to launch Personal AI and create desktop and Start menu shortcuts. The uninstaller first offers an optional reason survey. Its Discord webhook is intentionally blank in `build/installer.nsh`; with no webhook configured, answers are not sent and uninstall continues normally. A Discord webhook URL is a secret and can be extracted from a public installer, so do not put a real webhook URL into a distributed build. Use a private server-side relay if you need to collect feedback safely.
 
 The app now keeps separate conversations in the sidebar and generates a short title after the first response. Conversation messages and titles remain in local app storage. Title generation sends the first message to Groq as an additional short request.
 
@@ -31,13 +33,13 @@ For each later release, use a version higher than both the latest GitHub release
 
 ## Update the installed app
 
-Once a newer release is published, open **Settings → About Personal AI → Check for updates**. Review **What's new?**, choose **Download**, then **Restart to update**. A version already at the latest release will report that it is up to date. Keep the GitHub repository public so installed copies can check updates without a token.
+Once a newer release is published, installed copies check on launch and download the update in the background. Open **Settings → About Personal AI** to review **What's new?** and choose **Restart to update** when the download finishes. A version already at the latest release will report that it is up to date. Keep the GitHub repository public so installed copies can check updates without a token.
 
 The installed app checks for updates on launch as well. If your installed copy does not offer the available update, install the current `1.0.16` release once; use in-app updates for later versions.
 
 ## Test silent updates
 
-Install the `1.0.16` setup manually once so the installed app has the current updater code. Then publish a later version, such as `1.0.17`, and use **Settings → About Personal AI → Check for updates → Download → Restart to update**. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
+Install the `1.0.16` setup manually once so the installed app has the current updater code. Then publish a later version, such as `1.0.17`, and launch the app. It checks for and downloads the update automatically; use **Settings → About Personal AI → Restart to update** to apply it silently. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
 
 To test the setup executable directly from the folder containing it:
 

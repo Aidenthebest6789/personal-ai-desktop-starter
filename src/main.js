@@ -11,7 +11,7 @@ let mainWindow;
 let availableUpdateVersion = null;
 let downloadedUpdateVersion = null;
 let hardwareAccelerationAtStartup = true;
-autoUpdater.autoDownload = false;
+autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = false;
 
 const storage = createStorage({
@@ -93,7 +93,12 @@ autoUpdater.on("checking-for-update", () => {
 });
 autoUpdater.on("update-available", info => {
   availableUpdateVersion = info.version;
-  sendUpdateStatus(getUpdateCheckStatus({ isUpdateAvailable: true, updateInfo: info }));
+  sendUpdateStatus({
+    ...getUpdateCheckStatus({ isUpdateAvailable: true, updateInfo: info }),
+    status: "downloading",
+    percent: 0,
+    message: `Version ${info.version} is available. Downloading it in the background…`
+  });
 });
 autoUpdater.on("update-not-available", info => {
   availableUpdateVersion = null;
