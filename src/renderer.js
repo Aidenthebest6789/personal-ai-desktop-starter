@@ -41,7 +41,9 @@ function renderHistory(items) {
 function hasUnsavedSettings() {
   if (!savedSettings) return false;
   const model = $("modelInput").value.trim() || DEFAULT_MODEL;
-  return model !== savedSettings.model || Boolean($("apiKey").value.trim());
+  return model !== savedSettings.model ||
+    Boolean($("apiKey").value.trim()) ||
+    $("autoRelaunchAfterUpdate").checked !== savedSettings.autoRelaunchAfterUpdate;
 }
 
 function updateSaveBar() {
@@ -50,7 +52,11 @@ function updateSaveBar() {
 
 async function refreshSettings() {
   const settings = await window.personalAI.getSettings();
-  savedSettings = { model: settings.model, hasApiKey: settings.hasApiKey };
+  savedSettings = {
+    model: settings.model,
+    hasApiKey: settings.hasApiKey,
+    autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate
+  };
   $("modelName").textContent = settings.model.split("/").pop();
   $("connectionText").textContent = settings.hasApiKey ? "AI assistance configured" : "API key needed";
   $("connectionText").previousElementSibling.classList.toggle("ok", settings.hasApiKey);
@@ -58,6 +64,7 @@ async function refreshSettings() {
     ? "An encrypted API key is saved on this PC. Leave blank to keep it."
     : "No API key saved yet.";
   $("modelInput").value = settings.model;
+  $("autoRelaunchAfterUpdate").checked = settings.autoRelaunchAfterUpdate;
   $("apiKey").value = "";
   $("settingsFeedback").textContent = "";
   updateSaveBar();
@@ -265,6 +272,7 @@ $("aiSettingsTab").addEventListener("click", () => switchSettingsTab("aiSettings
 $("aboutSettingsTab").addEventListener("click", () => switchSettingsTab("aboutSettingsTab"));
 $("modelInput").addEventListener("input", updateSaveBar);
 $("apiKey").addEventListener("input", updateSaveBar);
+$("autoRelaunchAfterUpdate").addEventListener("change", updateSaveBar);
 $("saveSettings").addEventListener("click", async () => {
   const button = $("saveSettings");
   button.disabled = true;
@@ -272,7 +280,8 @@ $("saveSettings").addEventListener("click", async () => {
   try {
     await window.personalAI.saveSettings({
       apiKey: $("apiKey").value,
-      model: $("modelInput").value
+      model: $("modelInput").value,
+      autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked
     });
     await refreshSettings();
     $("settingsFeedback").textContent = "Settings saved securely on this PC.";
@@ -302,7 +311,13 @@ $("updateAction").addEventListener("click", async () => {
       showUpdateStatus({ status: "downloading", percent: 0, message: "Preparing update download…" });
       await window.personalAI.downloadUpdate();
     } else if (action === "install") {
-      showUpdateStatus({ status: "installing", message: "Closing Personal AI and applying the update…" });
+      const relaunchAfterUpdate = savedSettings?.autoRelaunchAfterUpdate ?? true;
+      showUpdateStatus({
+        status: "installing",
+        message: relaunchAfterUpdate
+          ? "Installing update. Personal AI will reopen automatically."
+          : "Installing update. Reopen Personal AI after installation finishes."
+      });
       await window.personalAI.installUpdate();
     }
   } catch (error) {

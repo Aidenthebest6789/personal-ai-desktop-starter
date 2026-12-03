@@ -157,9 +157,13 @@ app.whenReady().then(() => {
   ipcMain.handle("updates:install", async () => {
     if (!app.isPackaged) throw new Error("Install the app to apply updates.");
     if (!downloadedUpdateVersion) throw new Error("Download an update before installing it.");
+    const settings = await storage.readSettings();
+    const relaunchAfterUpdate = settings.autoRelaunchAfterUpdate;
     await storage.recordPendingUpdate(app.getVersion(), downloadedUpdateVersion);
-    autoUpdater.logger.info("Requesting update install with isSilent=true, isForceRunAfter=true; expected NSIS args: --updated /S --force-run.");
-    autoUpdater.quitAndInstall(true, true);
+    autoUpdater.logger.info(
+      `Requesting update install with isSilent=true, isForceRunAfter=${relaunchAfterUpdate}; expected NSIS args: --updated /S${relaunchAfterUpdate ? " --force-run" : ""}.`
+    );
+    autoUpdater.quitAndInstall(true, relaunchAfterUpdate);
     return true;
   });
 
@@ -170,6 +174,7 @@ app.whenReady().then(() => {
     return {
       model: s.model || DEFAULT_MODEL,
       hasApiKey: Boolean(s.apiKey),
+      autoRelaunchAfterUpdate: s.autoRelaunchAfterUpdate,
       provider: "Groq"
     };
   });

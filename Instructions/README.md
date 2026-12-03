@@ -15,25 +15,25 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
    git push origin main
    ```
 
-3. Publish a version higher than the latest release. GitHub's latest release and this project's current version are `1.0.14`, so the next release is:
+3. Publish a version higher than the latest release. GitHub's latest release and this project's current version are `1.0.15`, so the next release is:
 
    ```powershell
-   npm run release -- 1.0.15
+   npm run release -- 1.0.16
    ```
 
-The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. The in-app **Download** and **Restart to update** flow calls the updater in silent mode and relaunches the app. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
+The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. The in-app **Download** and **Restart to update** flow calls the updater in silent mode. The **Relaunch after updating** option under **Settings → About Personal AI** is on by default and controls whether the updated app opens automatically. Save the setting before installing an update. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
 
-For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`1.0.12`, `1.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
+For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`1.0.16`, `1.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
 
 ## Update the installed app
 
 Once a newer release is published, open **Settings → About Personal AI → Check for updates**. Review **What's new?**, choose **Download**, then **Restart to update**. A version already at the latest release will report that it is up to date. Keep the GitHub repository public so installed copies can check updates without a token.
 
-The installed app checks for updates on launch as well. If your installed copy does not offer the available update, install the current `1.0.14` release once; use in-app updates for later versions.
+The installed app checks for updates on launch as well. If your installed copy does not offer the available update, install the current `1.0.15` release once; use in-app updates for later versions.
 
 ## Test silent updates
 
-Install the `1.0.14` setup manually once so the installed app has the current updater code. Then publish a later version, such as `1.0.15`, and use **Settings → About Personal AI → Check for updates → Download → Restart to update**. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
+Install the `1.0.15` setup manually once so the installed app has the current updater code. Then publish a later version, such as `1.0.16`, and use **Settings → About Personal AI → Check for updates → Download → Restart to update**. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
 
 To test the setup executable directly from the folder containing it:
 

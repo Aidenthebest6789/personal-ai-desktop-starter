@@ -45,7 +45,8 @@ test("settings and encrypted API key survive a new storage instance", async t =>
   assert.deepEqual(await reopened.readSettings(), {
     apiKey: "secret-key",
     model: "vendor/model",
-    baseUrl: "https://api.groq.com/openai/v1"
+    baseUrl: "https://api.groq.com/openai/v1",
+    autoRelaunchAfterUpdate: true
   });
 });
 
@@ -57,7 +58,8 @@ test("blank key preserves the existing encrypted key while updating the model", 
   assert.deepEqual(await storage.readSettings(), {
     apiKey: "secret-key",
     model: "vendor/second",
-    baseUrl: "https://api.groq.com/openai/v1"
+    baseUrl: "https://api.groq.com/openai/v1",
+    autoRelaunchAfterUpdate: true
   });
 });
 
@@ -70,7 +72,8 @@ test("overlapping settings saves preserve a newly saved key", async t => {
   assert.deepEqual(await storage.readSettings(), {
     apiKey: "secret-key",
     model: "vendor/second",
-    baseUrl: "https://api.groq.com/openai/v1"
+    baseUrl: "https://api.groq.com/openai/v1",
+    autoRelaunchAfterUpdate: true
   });
 });
 
@@ -96,6 +99,31 @@ test("empty model uses the default model", async t => {
   const { storage } = createTestStorage(t);
   assert.equal((await storage.saveSettings({ apiKey: "", model: " " })).model, DEFAULT_MODEL);
   assert.equal((await storage.readSettings()).model, DEFAULT_MODEL);
+  assert.equal((await storage.readSettings()).autoRelaunchAfterUpdate, true);
+});
+
+test("update relaunch defaults on for old settings and can be saved off", async t => {
+  const { storage, directory } = createTestStorage(t);
+  const settingsFile = path.join(directory, "settings.json");
+  fs.writeFileSync(settingsFile, JSON.stringify({ model: "vendor/model" }), "utf8");
+
+  assert.equal((await storage.readSettings()).autoRelaunchAfterUpdate, true);
+  await storage.saveSettings({
+    apiKey: "",
+    model: "vendor/model",
+    autoRelaunchAfterUpdate: false
+  });
+  assert.equal((await storage.readSettings()).autoRelaunchAfterUpdate, false);
+  assert.equal(JSON.parse(fs.readFileSync(settingsFile, "utf8")).autoRelaunchAfterUpdate, false);
+});
+
+test("update relaunch setting rejects invalid values without writing", async t => {
+  const { storage, directory } = createTestStorage(t);
+  await assert.rejects(
+    storage.saveSettings({ apiKey: "", autoRelaunchAfterUpdate: "yes" }),
+    /must be a boolean/
+  );
+  assert.equal(fs.existsSync(path.join(directory, "settings.json")), false);
 });
 
 test("overlapping history saves are asynchronous and preserve call order", async t => {

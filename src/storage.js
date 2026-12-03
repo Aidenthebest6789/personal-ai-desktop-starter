@@ -84,6 +84,12 @@ function createStorage({ userDataPath, safeStorage }) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw new Error("Saved settings have an invalid format.");
     }
+    const autoRelaunchAfterUpdate = raw.autoRelaunchAfterUpdate === undefined
+      ? true
+      : raw.autoRelaunchAfterUpdate;
+    if (typeof autoRelaunchAfterUpdate !== "boolean") {
+      throw new Error("The saved update relaunch setting has an invalid format.");
+    }
 
     let apiKey = "";
     if (raw.encryptedKey) {
@@ -103,7 +109,8 @@ function createStorage({ userDataPath, safeStorage }) {
     return {
       apiKey,
       model: typeof raw.model === "string" && raw.model.trim() ? raw.model : DEFAULT_MODEL,
-      baseUrl: BASE_URL
+      baseUrl: BASE_URL,
+      autoRelaunchAfterUpdate
     };
   }
 
@@ -114,6 +121,9 @@ function createStorage({ userDataPath, safeStorage }) {
     if (settings.apiKey !== undefined && typeof settings.apiKey !== "string") {
       throw new Error("The API key must be text.");
     }
+    if (settings.autoRelaunchAfterUpdate !== undefined && typeof settings.autoRelaunchAfterUpdate !== "boolean") {
+      throw new Error("The update relaunch setting must be a boolean.");
+    }
 
     const file = settingsFile();
 
@@ -122,13 +132,19 @@ function createStorage({ userDataPath, safeStorage }) {
       if (!current || typeof current !== "object" || Array.isArray(current)) {
         throw new Error("Saved settings have an invalid format and were not changed.");
       }
+      if (current.autoRelaunchAfterUpdate !== undefined && typeof current.autoRelaunchAfterUpdate !== "boolean") {
+        throw new Error("The saved update relaunch setting has an invalid format and was not changed.");
+      }
 
       const apiKey = (settings.apiKey || "").trim();
       const next = {
         model: typeof settings.model === "string" && settings.model.trim()
           ? settings.model.trim()
           : DEFAULT_MODEL,
-        baseUrl: BASE_URL
+        baseUrl: BASE_URL,
+        autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate === undefined
+          ? current.autoRelaunchAfterUpdate ?? true
+          : settings.autoRelaunchAfterUpdate
       };
 
       if (apiKey) {
@@ -145,7 +161,11 @@ function createStorage({ userDataPath, safeStorage }) {
       }
 
       await writeJsonAtomically(file, next);
-      return { model: next.model, hasApiKey: Boolean(next.encryptedKey) };
+      return {
+        model: next.model,
+        hasApiKey: Boolean(next.encryptedKey),
+        autoRelaunchAfterUpdate: next.autoRelaunchAfterUpdate
+      };
     });
   }
 

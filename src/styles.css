@@ -26,6 +26,10 @@
 .version-card>div{display:flex;flex-direction:column;gap:5px}
 .version-card strong{font-size:13px;font-weight:600;color:#e7e9ef}
 .update-card{padding:17px;border:1px solid #363c4b;border-radius:11px;background:#171b25}
+.update-preference{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:12px;padding:14px 17px;border:1px solid var(--line);border-radius:10px;background:#151923}
+.update-preference label{display:block;margin:0!important;color:#e7e9ef;font-size:12px;font-weight:600}
+.update-preference p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
+.update-preference input{width:18px;height:18px;flex-shrink:0;accent-color:var(--accent)}
 .update-heading{display:flex;align-items:center;gap:10px;min-height:24px}
 .update-heading p{margin:0;color:#d9dce5;font-size:12px;line-height:1.5}
 .update-spinner{width:16px;height:16px;border:2px solid #474d5c;border-top-color:var(--accent);border-radius:50%;animation:update-spin .75s linear infinite;flex-shrink:0}
