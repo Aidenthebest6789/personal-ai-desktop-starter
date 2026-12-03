@@ -47,7 +47,7 @@ function validatePackagedStorage() {
 
 function validatePackagedIcon() {
   const sourcePath = path.join(root, "src", "assets", "personal-ai-app-icon.ico");
-  const packagedPath = path.join(root, "dist", "win-unpacked", "resources", "personal-ai-app-icon.ico");
+  const packagedPath = path.join(root, "dist", "win-unpacked", "resources", "personal-ai-app-icon-v2.ico");
   const source = fs.readFileSync(sourcePath);
   const packaged = fs.readFileSync(packagedPath);
   if (!source.equals(packaged)) {
@@ -55,7 +55,7 @@ function validatePackagedIcon() {
   }
 
   const installerScript = fs.readFileSync(path.join(root, "build", "installer.nsh"), "utf8");
-  const resourcePath = '$INSTDIR\\resources\\personal-ai-app-icon.ico';
+  const resourcePath = '$INSTDIR\\resources\\personal-ai-app-icon-v2.ico';
   const references = installerScript.split(resourcePath).length - 1;
   if (references !== 2) {
     throw new Error("The installer must set the bundled icon on both shortcuts.");

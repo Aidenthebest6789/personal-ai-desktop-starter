@@ -18,12 +18,11 @@ npm start
 
 If you opened this README from inside `Personal-AI`, run only `npm install` and `npm start`.
 
-On first launch, open **Settings → AI Assistance**, paste your Groq API key, and select **Save settings**. Settings and chat history are stored under Electron's per-user application data folder. The key is encrypted using Electron's `safeStorage` on Windows and is never returned to the app window. Leave the key field blank when changing the model to keep the saved key. The Save button appears when settings have unsaved changes.
+On first launch, open **Settings → AI Configuration**, paste your Groq API key, choose a Groq model, and select **Save settings**. Settings and chat history are stored under Electron's per-user application data folder. The key and optional AI memory are encrypted using Electron's `safeStorage` on Windows; the API key is never returned to the app window. Leave the key field blank when changing settings to keep the saved key. The Save button appears when settings have unsaved changes.
 
-Default model:
-`openai/gpt-oss-120b`
+The model selector includes six Groq model IDs. Preview models may require access through your Groq account. The selected display language also sets the response language; English, Spanish, French, German, Portuguese, Japanese, Korean, and Chinese are available.
 
-You can change the model ID in Settings.
+In **Settings → General**, configure startup launch, language, automatic update checks, close confirmation, Windows shortcuts, and hardware acceleration. **Settings → AI Configuration** also includes response length and personality preferences. AI memory is off by default; when enabled, the app may save non-sensitive information from conversations for future chats. Review, edit, or clear it in the same settings tab. Memory is encrypted locally and sent to Groq only when enabled.
 
 ## Build a Windows installer
 
@@ -40,7 +39,7 @@ Unsigned installers can still trigger Microsoft Defender SmartScreen warnings. T
 
 ## Check for and publish updates
 
-The installed app checks GitHub Releases on launch. In **Settings → About Personal AI**, you can see installed/latest versions, manually check, preview release notes with **What's new?**, and download an update with progress shown. Installation updates the existing install when you confirm **Restart to update**; the app reports success or failure when it next opens. Releases use the public repository `Aidenthebest6789/personal-ai-desktop-starter`; no custom backend is needed.
+The installed app checks GitHub Releases on launch by default; automatic checks can be disabled in **Settings → General**. In **Settings → About Personal AI**, you can see installed/latest versions, manually check, preview release notes with **What's new?**, and download an update with progress shown. Installation updates the existing install when you confirm **Restart to update**; the app reports success or failure when it next opens. Releases use the public repository `Aidenthebest6789/personal-ai-desktop-starter`; no custom backend is needed.
 
 To publish future versions from VS Code:
 
@@ -56,7 +55,8 @@ This version includes:
 - Encrypted local API-key storage (when Windows secure storage is available)
 - Local chat history
 - Right-click conversation management to rename or delete saved chats
-- Tabbed settings with change detection and explicit saving
+- General, AI Configuration, Configuration, and About settings tabs with change detection and explicit saving
+- Eight display languages, Groq model selection, response preferences, and opt-in encrypted AI memory
 - GitHub Releases update checks, release notes, download progress, and update outcome notifications
 
 The sidebar entries for Search, Files and MCP are placeholders in this foundation build. Your Claude Code MCP servers do **not** automatically become available inside this app. The next development phase is to add an MCP client manager and explicitly configure DuckDuckGo, Playwright and Filesystem for this app.
@@ -64,4 +64,4 @@ The sidebar entries for Search, Files and MCP are placeholders in this foundatio
 ## Security notes
 - Do not expose your API key in screenshots or source files.
 - Filesystem and browser automation tools can perform powerful actions. Add explicit permissions and confirmations before enabling them.
-- Settings and chat history are stored locally on this PC. Chat messages and your API key are sent to Groq when you request AI responses; the first message is also sent to generate a conversation title. Review Groq's privacy policy and avoid including sensitive information in prompts. Public GitHub releases expose the app source and installer, not your local data.
+- Settings and chat history are stored locally on this PC. Chat messages and your API key are sent to Groq when you request AI responses; the first message is also sent to generate a conversation title. If AI memory is enabled, recent conversation context may also be sent to Groq to update the saved memory. Review Groq's privacy policy and avoid including sensitive information in prompts or memory. Public GitHub releases expose the app source and installer, not your local data.

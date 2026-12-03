@@ -11,13 +11,13 @@
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand"><div class="brand-icon">✦</div><div><b>Personal AI</b><small>Your private assistant</small></div></div>
-      <button id="newChat" class="new-chat">＋ New chat</button>
-      <div class="side-label">WORKSPACE</div>
-      <div class="nav-item active">◈ <span>Assistant</span></div>
+      <button id="newChat" class="new-chat">＋ <span data-i18n="newChat">New chat</span></button>
+      <div class="side-label" data-i18n="workspace">WORKSPACE</div>
+      <div class="nav-item active">◈ <span data-i18n="assistant">Assistant</span></div>
       <div class="nav-item muted">⌕ <span>Search tools</span><em>Coming soon</em></div>
       <div class="nav-item muted">▤ <span>Files</span><em>Coming soon</em></div>
       <div class="nav-item muted">⌘ <span>MCP connections</span><em>Coming soon</em></div>
-      <div class="side-label">RECENT CHATS</div>
+      <div class="side-label" data-i18n="recentChats">RECENT CHATS</div>
       <nav id="conversationList" class="conversation-list" aria-label="Recent conversations"></nav>
       <div id="conversationContextMenu" class="conversation-context-menu hidden" role="menu" aria-label="Conversation actions">
         <button class="conversation-context-action" type="button" role="menuitem" data-conversation-action="rename">Rename</button>
@@ -26,30 +26,30 @@
       </div>
       <div class="sidebar-bottom">
         <div class="connection"><span class="dot"></span><span id="connectionText">Checking settings…</span></div>
-        <button id="openSettings" class="settings-button">⚙ Settings</button>
+        <button id="openSettings" class="settings-button">⚙ <span data-i18n="settings">Settings</span></button>
       </div>
     </aside>
     <main class="main">
-      <header class="topbar"><div><span class="eyebrow">PERSONAL WORKSPACE</span><h1>Assistant</h1></div><div class="model-pill"><span class="dot"></span><span id="modelName">Nemotron</span></div></header>
+      <header class="topbar"><div><span class="eyebrow" data-i18n="personalWorkspace">PERSONAL WORKSPACE</span><h1 data-i18n="assistant">Assistant</h1></div><div class="model-pill"><span class="dot"></span><span id="modelName">Nemotron</span></div></header>
       <section id="messages" class="messages">
         <div id="welcome" class="welcome">
           <div class="welcome-mark">✦</div>
-          <h2>What can I help you with?</h2>
-          <p>Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p>
+          <h2 data-i18n="welcomeTitle">What can I help you with?</h2>
+          <p data-i18n="welcomeDescription">Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p>
           <div class="suggestions">
-            <button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b>Plan a project</b><small>Turn an idea into a plan</small></span></button>
-            <button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b>Learn something</b><small>Get a clear explanation</small></span></button>
-            <button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b>Debug code</b><small>Work through a coding issue</small></span></button>
-            <button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b>Brainstorm ideas</b><small>Explore possibilities</small></span></button>
+            <button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b data-i18n="planProject">Plan a project</b><small data-i18n="planProjectDescription">Turn an idea into a plan</small></span></button>
+            <button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b data-i18n="learnSomething">Learn something</b><small data-i18n="learnSomethingDescription">Get a clear explanation</small></span></button>
+            <button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b data-i18n="debugCode">Debug code</b><small data-i18n="debugCodeDescription">Work through a coding issue</small></span></button>
+            <button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b data-i18n="brainstormIdeas">Brainstorm ideas</b><small data-i18n="brainstormIdeasDescription">Explore possibilities</small></span></button>
           </div>
         </div>
       </section>
       <div class="composer-wrap">
         <form id="chatForm" class="composer">
-          <textarea id="prompt" rows="1" placeholder="Message Personal AI…" autocomplete="off"></textarea>
-          <div class="composer-footer"><span>AI can make mistakes. Check important information.</span><button id="sendButton" type="submit" aria-label="Send">↑</button></div>
+          <textarea id="prompt" rows="1" placeholder="Message Personal AI…" data-i18n-placeholder="messagePlaceholder" autocomplete="off"></textarea>
+          <div class="composer-footer"><span data-i18n="aiMistakes">AI can make mistakes. Check important information.</span><button id="sendButton" type="submit" aria-label="Send">↑</button></div>
         </form>
-        <div class="composer-hint">Enter to send · Shift + Enter for a new line</div>
+        <div class="composer-hint" data-i18n="composerHint">Enter to send · Shift + Enter for a new line</div>
       </div>
     </main>
   </div>
@@ -65,78 +65,165 @@
   <div id="settingsModal" class="modal hidden">
     <div class="modal-card settings-window" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-head">
-        <div><span class="eyebrow">PERSONAL AI</span><h2 id="settingsTitle">Settings</h2></div>
+        <div><span class="eyebrow">PERSONAL AI</span><h2 id="settingsTitle" data-i18n="settings">Settings</h2></div>
         <button id="closeSettings" class="icon-button" type="button" aria-label="Close settings">×</button>
       </div>
       <div class="settings-layout">
         <nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
-          <button id="aiSettingsTab" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="aiSettingsPanel">AI Assistance</button>
-          <button id="configurationSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="configurationSettingsPanel" tabindex="-1">Configuration</button>
-          <button id="aboutSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aboutSettingsPanel" tabindex="-1">About Personal AI</button>
+          <button id="generalSettingsTab" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="generalSettingsPanel" data-i18n="general">General</button>
+          <button id="aiConfigurationSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aiConfigurationSettingsPanel" tabindex="-1" data-i18n="aiConfiguration">AI Configuration</button>
+          <button id="configurationSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="configurationSettingsPanel" tabindex="-1" data-i18n="configuration">Configuration</button>
+          <button id="aboutSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aboutSettingsPanel" tabindex="-1" data-i18n="about">About Personal AI</button>
         </nav>
         <div class="settings-content">
-          <section id="aiSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aiSettingsTab">
-            <span class="eyebrow">CONNECTION</span>
-            <h3>AI Assistance</h3>
-            <p class="modal-description">Connect your Groq account. Your API key is encrypted on this PC and never sent to the app window.</p>
-            <label for="apiKey">Groq API key</label>
-            <input id="apiKey" type="password" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password">
-            <div id="keyStatus" class="field-help">No API key saved yet.</div>
-            <label for="modelInput">Model ID</label>
-            <input id="modelInput" type="text" value="openai/gpt-oss-120b" autocomplete="off">
-            <div class="field-help">Example: openai/gpt-oss-120b</div>
-            <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
-          </section>
-
-          <section id="configurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="configurationSettingsTab" hidden>
-            <span class="eyebrow">PREFERENCES</span>
-            <h3>Configuration</h3>
-            <p class="modal-description">Customize how Personal AI looks and behaves on this PC.</p>
-            <div class="preference-card theme-preference">
+          <section id="generalSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="generalSettingsTab">
+            <span class="eyebrow">APP PREFERENCES</span>
+            <h3 data-i18n="general">General</h3>
+            <p class="modal-description" data-i18n="generalDescription">Choose how Personal AI starts and behaves on this PC.</p>
+            <div class="preference-card">
               <div>
-                <label for="themeMode">Appearance</label>
-                <p>Choose the color theme used throughout Personal AI.</p>
+                <label for="launchOnStartup" data-i18n="launchOnStartup">Launch on startup</label>
+                <p data-i18n="launchOnStartupDescription">Automatically open Personal AI when Windows starts.</p>
               </div>
-              <select id="themeMode">
-                <option value="dark">Dark</option>
-                <option value="light">Light</option>
+              <input id="launchOnStartup" type="checkbox">
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="language" data-i18n="language">Language</label>
+                <p data-i18n="languageDescription">Change the application's display language.</p>
+              </div>
+              <select id="language">
+                <option value="en">English</option>
+                <option value="es">Español</option>
+                <option value="fr">Français</option>
+                <option value="de">Deutsch</option>
+                <option value="pt">Português</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+                <option value="zh">中文</option>
               </select>
             </div>
             <div class="preference-card">
               <div>
-                <label for="familyFriendlyMode">Family-friendly mode</label>
-                <p>Guides responses to be suitable for all ages. It is not a guarantee; supervise children using AI.</p>
+                <label for="autoCheckForUpdates" data-i18n="autoUpdates">Check for updates automatically</label>
+                <p data-i18n="autoUpdatesDescription">Check for new versions when Personal AI opens.</p>
               </div>
-              <input id="familyFriendlyMode" type="checkbox" checked>
+              <input id="autoCheckForUpdates" type="checkbox" checked>
             </div>
             <div class="preference-card">
               <div>
-                <label for="autoRelaunchAfterUpdate">Relaunch after updating</label>
-                <p>Automatically reopen Personal AI when the update finishes. On by default.</p>
+                <label for="confirmBeforeClosing" data-i18n="confirmClosing">Confirm before closing</label>
+                <p data-i18n="confirmClosingDescription">Ask before closing the application window.</p>
               </div>
-              <input id="autoRelaunchAfterUpdate" type="checkbox" checked>
+              <input id="confirmBeforeClosing" type="checkbox">
             </div>
             <div class="preference-card">
               <div>
-                <label for="useHardwareAcceleration">Use hardware acceleration</label>
-                <p>On by default. Turn it off to test software rendering if the interface stutters; restart required.</p>
-                <p id="graphicsRestartNotice" class="restart-notice" hidden>Restart Personal AI to apply this graphics setting.</p>
-              </div>
-              <input id="useHardwareAcceleration" type="checkbox" checked>
-            </div>
-            <div class="preference-card">
-              <div>
-                <label for="createDesktopShortcut">Create a desktop shortcut</label>
-                <p>Add or remove the Personal AI shortcut on your desktop.</p>
+                <label for="createDesktopShortcut" data-i18n="desktopShortcut">Create a desktop shortcut</label>
+                <p data-i18n="desktopShortcutDescription">Add or remove the Personal AI shortcut on your desktop.</p>
               </div>
               <input id="createDesktopShortcut" type="checkbox" checked>
             </div>
             <div class="preference-card">
               <div>
-                <label for="createStartMenuShortcut">Create a Start menu shortcut</label>
-                <p>Add or remove Personal AI in the Start menu.</p>
+                <label for="createStartMenuShortcut" data-i18n="startMenuShortcut">Create a Start menu shortcut</label>
+                <p data-i18n="startMenuShortcutDescription">Add or remove Personal AI in the Start menu.</p>
               </div>
               <input id="createStartMenuShortcut" type="checkbox" checked>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="useHardwareAcceleration" data-i18n="hardwareAcceleration">Use hardware acceleration</label>
+                <p data-i18n="hardwareAccelerationDescription">Turn off to test software rendering if the interface stutters; restart required.</p>
+                <p id="graphicsRestartNotice" class="restart-notice" hidden data-i18n="graphicsRestart">Restart Personal AI to apply this graphics setting.</p>
+              </div>
+              <input id="useHardwareAcceleration" type="checkbox" checked>
+            </div>
+          </section>
+
+          <section id="aiConfigurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aiConfigurationSettingsTab" hidden>
+            <span class="eyebrow">CONNECTION</span>
+            <h3 data-i18n="aiConfiguration">AI Configuration</h3>
+            <p class="modal-description" data-i18n="aiConfigurationDescription">Connect Groq and personalize how the AI responds. Your API key is encrypted on this PC.</p>
+            <label for="apiKey" data-i18n="groqApiKey">Groq API key</label>
+            <input id="apiKey" type="password" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password">
+            <div id="keyStatus" class="field-help">No API key saved yet.</div>
+            <label for="modelInput" data-i18n="groqModel">Groq model</label>
+            <select id="modelInput">
+              <option value="openai/gpt-oss-120b">GPT OSS 120B</option>
+              <option value="openai/gpt-oss-20b">GPT OSS 20B</option>
+              <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
+              <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant</option>
+              <option value="qwen/qwen3.8-27b">Qwen 3.8 27B (preview)</option>
+              <option value="minimaxai/minimax-m2.7">MiniMax M2.7 (preview)</option>
+            </select>
+            <div class="field-help" data-i18n="previewModels">Preview models may require access through your Groq account.</div>
+            <div class="preference-card">
+              <div>
+                <label for="responseLength" data-i18n="responseLength">Default response length</label>
+                <p data-i18n="responseLengthDescription">Choose how much detail answers should include.</p>
+              </div>
+              <select id="responseLength">
+                <option value="short" data-i18n="short">Short</option>
+                <option value="balanced" data-i18n="balanced">Balanced</option>
+                <option value="detailed" data-i18n="detailed">Detailed</option>
+              </select>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="responsePersonality" data-i18n="responsePersonality">Response personality</label>
+                <p data-i18n="responsePersonalityDescription">Choose the assistant's default tone.</p>
+              </div>
+              <select id="responsePersonality">
+                <option value="friendly" data-i18n="friendly">Friendly</option>
+                <option value="professional" data-i18n="professional">Professional</option>
+                <option value="casual" data-i18n="casual">Casual</option>
+                <option value="custom" data-i18n="custom">Custom</option>
+              </select>
+            </div>
+            <label id="customPersonalityLabel" for="customPersonality" hidden data-i18n="customPersonality">Custom personality instructions</label>
+            <textarea id="customPersonality" rows="3" maxlength="500" placeholder="Describe the tone you prefer…" data-i18n-placeholder="customPersonalityPlaceholder" hidden></textarea>
+            <div class="preference-card">
+              <div>
+                <label for="aiMemoryEnabled" data-i18n="enableMemory">Enable AI memory</label>
+                <p data-i18n="enableMemoryDescription">Allow the AI to remember useful, non-sensitive information between conversations. Memory is stored encrypted on this PC and shared with Groq only when enabled.</p>
+              </div>
+              <input id="aiMemoryEnabled" type="checkbox">
+            </div>
+            <label for="aiMemory" data-i18n="savedMemory">Saved AI memory</label>
+            <textarea id="aiMemory" rows="4" maxlength="2000" placeholder="Your saved memory will appear here. You can review, edit, or clear it at any time." data-i18n-placeholder="memoryPlaceholder"></textarea>
+            <div class="field-help" data-i18n="memoryPrivacy">AI memory is optional. Do not store passwords, API keys, contact details, or other sensitive information.</div>
+            <button id="clearAiMemory" class="secondary-button" type="button" data-i18n="clearMemory">Clear saved memory</button>
+            <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
+          </section>
+
+          <section id="configurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="configurationSettingsTab" hidden>
+            <span class="eyebrow">PREFERENCES</span>
+            <h3 data-i18n="configuration">Configuration</h3>
+            <p class="modal-description" data-i18n="configurationDescription">Customize how Personal AI looks and behaves on this PC.</p>
+            <div class="preference-card theme-preference">
+              <div>
+                <label for="themeMode" data-i18n="appearance">Appearance</label>
+                <p data-i18n="appearanceDescription">Choose the color theme used throughout Personal AI.</p>
+              </div>
+              <select id="themeMode">
+                <option value="dark" data-i18n="dark">Dark</option>
+                <option value="light" data-i18n="light">Light</option>
+              </select>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="familyFriendlyMode" data-i18n="familyFriendly">Family-friendly mode</label>
+                <p data-i18n="familyFriendlyDescription">Guides responses to be suitable for all ages. It is not a guarantee; supervise children using AI.</p>
+              </div>
+              <input id="familyFriendlyMode" type="checkbox" checked>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="autoRelaunchAfterUpdate" data-i18n="relaunchAfterUpdate">Relaunch after updating</label>
+                <p data-i18n="relaunchAfterUpdateDescription">Automatically reopen Personal AI when the update finishes. On by default.</p>
+              </div>
+              <input id="autoRelaunchAfterUpdate" type="checkbox" checked>
             </div>
           </section>
 
@@ -172,8 +259,8 @@
       </div>
       <div id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></div>
       <div id="saveSettingsBar" class="settings-save-bar hidden">
-        <div><strong>Unsaved changes</strong><span id="settingsStatus" class="field-help">Save to keep your settings on this PC.</span></div>
-        <button id="saveSettings" class="primary-button" type="button">Save settings</button>
+        <div><strong data-i18n="unsavedChanges">Unsaved changes</strong><span id="settingsStatus" class="field-help">Save to keep your settings on this PC.</span></div>
+        <button id="saveSettings" class="primary-button" type="button" data-i18n="saveSettings">Save settings</button>
       </div>
     </div>
   </div>
@@ -193,6 +280,7 @@
       </div>
     </form>
   </div>
+  <script src="locales.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

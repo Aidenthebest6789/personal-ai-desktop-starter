@@ -60,8 +60,17 @@ test("settings and encrypted API key survive a new storage instance", async t =>
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
     useHardwareAcceleration: true,
+    launchOnStartup: false,
+    autoCheckForUpdates: true,
+    confirmBeforeClosing: false,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
+    language: "en",
+    responseLength: "balanced",
+    responsePersonality: "friendly",
+    customPersonality: "",
+    aiMemoryEnabled: false,
+    aiMemory: "",
     theme: "dark"
   });
 });
@@ -78,8 +87,17 @@ test("blank key preserves the existing encrypted key while updating the model", 
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
     useHardwareAcceleration: true,
+    launchOnStartup: false,
+    autoCheckForUpdates: true,
+    confirmBeforeClosing: false,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
+    language: "en",
+    responseLength: "balanced",
+    responsePersonality: "friendly",
+    customPersonality: "",
+    aiMemoryEnabled: false,
+    aiMemory: "",
     theme: "dark"
   });
 });
@@ -97,8 +115,17 @@ test("overlapping settings saves preserve a newly saved key", async t => {
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
     useHardwareAcceleration: true,
+    launchOnStartup: false,
+    autoCheckForUpdates: true,
+    confirmBeforeClosing: false,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
+    language: "en",
+    responseLength: "balanced",
+    responsePersonality: "friendly",
+    customPersonality: "",
+    aiMemoryEnabled: false,
+    aiMemory: "",
     theme: "dark"
   });
 });
@@ -196,6 +223,63 @@ test("shortcut defaults reflect installer choices and saved preferences survive 
   const savedSettings = await reopened.readSettings();
   assert.equal(savedSettings.createDesktopShortcut, true);
   assert.equal(savedSettings.createStartMenuShortcut, false);
+});
+
+test("general and AI preferences default safely and persist", async t => {
+  const { storage } = createTestStorage(t);
+  const defaults = await storage.readSettings();
+  assert.equal(defaults.launchOnStartup, false);
+  assert.equal(defaults.autoCheckForUpdates, true);
+  assert.equal(defaults.confirmBeforeClosing, false);
+  assert.equal(defaults.language, "en");
+  assert.equal(defaults.responseLength, "balanced");
+  assert.equal(defaults.responsePersonality, "friendly");
+  assert.equal(defaults.aiMemoryEnabled, false);
+
+  await storage.saveSettings({
+    apiKey: "",
+    launchOnStartup: true,
+    autoCheckForUpdates: false,
+    confirmBeforeClosing: true,
+    language: "ja",
+    responseLength: "detailed",
+    responsePersonality: "custom",
+    customPersonality: "Be patient and explain terms simply.",
+    aiMemoryEnabled: true
+  });
+  const settings = await storage.readSettings();
+  assert.equal(settings.launchOnStartup, true);
+  assert.equal(settings.autoCheckForUpdates, false);
+  assert.equal(settings.confirmBeforeClosing, true);
+  assert.equal(settings.language, "ja");
+  assert.equal(settings.responseLength, "detailed");
+  assert.equal(settings.responsePersonality, "custom");
+  assert.equal(settings.customPersonality, "Be patient and explain terms simply.");
+  assert.equal(settings.aiMemoryEnabled, true);
+});
+
+test("AI memory is encrypted at rest, editable, and removable", async t => {
+  const { storage, directory } = createTestStorage(t);
+  const memory = "Prefers concise explanations.";
+  await storage.saveSettings({ apiKey: "", aiMemoryEnabled: true, aiMemory: memory });
+
+  const saved = JSON.parse(fs.readFileSync(path.join(directory, "settings.json"), "utf8"));
+  assert.equal(saved.encryptedMemory, Buffer.from(`encrypted:${memory}`).toString("base64"));
+  assert.equal(JSON.stringify(saved).includes(memory), false);
+  assert.equal((await storage.readSettings()).aiMemory, memory);
+
+  await storage.saveSettings({ apiKey: "", aiMemory: "Prefers examples." });
+  assert.equal((await storage.readSettings()).aiMemory, "Prefers examples.");
+  await storage.saveSettings({ apiKey: "", aiMemory: "" });
+  assert.equal((await storage.readSettings()).aiMemory, "");
+  assert.equal("encryptedMemory" in JSON.parse(fs.readFileSync(path.join(directory, "settings.json"), "utf8")), false);
+});
+
+test("unsupported language and oversized memory are rejected", async t => {
+  const { storage, directory } = createTestStorage(t);
+  await assert.rejects(storage.saveSettings({ apiKey: "", language: "xx" }), /language is not supported/);
+  await assert.rejects(storage.saveSettings({ apiKey: "", aiMemory: "x".repeat(2001) }), /2000 characters/);
+  assert.equal(fs.existsSync(path.join(directory, "settings.json")), false);
 });
 
 test("invalid saved theme fails instead of silently choosing a theme", async t => {

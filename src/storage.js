@@ -5,19 +5,42 @@ const crypto = require("node:crypto");
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const BASE_URL = "https://api.groq.com/openai/v1";
 const THEME_MODES = new Set(["dark", "light"]);
+const LANGUAGES = new Set(["en", "es", "fr", "de", "pt", "ja", "ko", "zh"]);
+const RESPONSE_LENGTHS = new Set(["short", "balanced", "detailed"]);
+const RESPONSE_PERSONALITIES = new Set(["friendly", "professional", "casual", "custom"]);
 const pendingWrites = new Map();
 const BOOLEAN_PREFERENCE_LABELS = {
   autoRelaunchAfterUpdate: "update relaunch",
   familyFriendlyMode: "family-friendly mode",
   useHardwareAcceleration: "hardware acceleration",
   createDesktopShortcut: "desktop shortcut",
-  createStartMenuShortcut: "Start menu shortcut"
+  createStartMenuShortcut: "Start menu shortcut",
+  launchOnStartup: "launch on startup",
+  autoCheckForUpdates: "automatic update checks",
+  confirmBeforeClosing: "close confirmation",
+  aiMemoryEnabled: "AI memory"
 };
 
 function readBooleanPreference(settings, key, fallback = true) {
   const value = settings[key] === undefined ? fallback : settings[key];
   if (typeof value !== "boolean") {
     throw new Error(`The saved ${BOOLEAN_PREFERENCE_LABELS[key]} setting has an invalid format.`);
+  }
+  return value;
+}
+
+function readEnumPreference(settings, key, allowedValues, fallback) {
+  const value = settings[key] === undefined ? fallback : settings[key];
+  if (typeof value !== "string" || !allowedValues.has(value)) {
+    throw new Error(`The saved ${key} setting has an invalid format.`);
+  }
+  return value;
+}
+
+function readTextPreference(settings, key, fallback = "", maxLength = 500) {
+  const value = settings[key] === undefined ? fallback : settings[key];
+  if (typeof value !== "string" || value.length > maxLength) {
+    throw new Error(`The saved ${key} setting has an invalid format.`);
   }
   return value;
 }
@@ -111,6 +134,9 @@ function createStorage({
     const autoRelaunchAfterUpdate = readBooleanPreference(raw, "autoRelaunchAfterUpdate");
     const familyFriendlyMode = readBooleanPreference(raw, "familyFriendlyMode");
     const useHardwareAcceleration = readBooleanPreference(raw, "useHardwareAcceleration");
+    const launchOnStartup = readBooleanPreference(raw, "launchOnStartup", false);
+    const autoCheckForUpdates = readBooleanPreference(raw, "autoCheckForUpdates");
+    const confirmBeforeClosing = readBooleanPreference(raw, "confirmBeforeClosing", false);
     const createDesktopShortcut = readBooleanPreference(
       raw,
       "createDesktopShortcut",
@@ -121,6 +147,16 @@ function createStorage({
       "createStartMenuShortcut",
       shortcutDefaults.createStartMenuShortcut
     );
+    const aiMemoryEnabled = readBooleanPreference(raw, "aiMemoryEnabled", false);
+    const language = readEnumPreference(raw, "language", LANGUAGES, "en");
+    const responseLength = readEnumPreference(raw, "responseLength", RESPONSE_LENGTHS, "balanced");
+    const responsePersonality = readEnumPreference(
+      raw,
+      "responsePersonality",
+      RESPONSE_PERSONALITIES,
+      "friendly"
+    );
+    const customPersonality = readTextPreference(raw, "customPersonality");
     const theme = raw.theme === undefined ? "dark" : raw.theme;
     if (typeof theme !== "string" || !THEME_MODES.has(theme)) {
       throw new Error("The saved color theme setting has an invalid format.");
@@ -141,6 +177,23 @@ function createStorage({
       }
     }
 
+    let aiMemory = "";
+    if (raw.encryptedMemory !== undefined) {
+      if (typeof raw.encryptedMemory !== "string") {
+        throw new Error("The saved AI memory has an invalid format.");
+      }
+      if (raw.encryptedMemory) {
+        if (!safeStorage.isEncryptionAvailable()) {
+          throw new Error("Windows secure storage is unavailable; saved AI memory cannot be read.");
+        }
+        try {
+          aiMemory = safeStorage.decryptString(Buffer.from(raw.encryptedMemory, "base64"));
+        } catch (error) {
+          throw new Error("Saved AI memory could not be decrypted.", { cause: error });
+        }
+      }
+    }
+
     return {
       apiKey,
       model: typeof raw.model === "string" && raw.model.trim() ? raw.model : DEFAULT_MODEL,
@@ -148,8 +201,17 @@ function createStorage({
       autoRelaunchAfterUpdate,
       familyFriendlyMode,
       useHardwareAcceleration,
+      launchOnStartup,
+      autoCheckForUpdates,
+      confirmBeforeClosing,
       createDesktopShortcut,
       createStartMenuShortcut,
+      language,
+      responseLength,
+      responsePersonality,
+      customPersonality,
+      aiMemoryEnabled,
+      aiMemory,
       theme
     };
   }
@@ -160,6 +222,26 @@ function createStorage({
     }
     if (settings.apiKey !== undefined && typeof settings.apiKey !== "string") {
       throw new Error("The API key must be text.");
+    }
+    if (settings.aiMemory !== undefined && typeof settings.aiMemory !== "string") {
+      throw new Error("AI memory must be text.");
+    }
+    if (settings.aiMemory?.length > 2000) {
+      throw new Error("AI memory must be 2000 characters or fewer.");
+    }
+    if (settings.customPersonality !== undefined &&
+      (typeof settings.customPersonality !== "string" || settings.customPersonality.length > 500)) {
+      throw new Error("Custom response personality must be 500 characters or fewer.");
+    }
+    if (settings.language !== undefined && !LANGUAGES.has(settings.language)) {
+      throw new Error("The selected language is not supported.");
+    }
+    if (settings.responseLength !== undefined && !RESPONSE_LENGTHS.has(settings.responseLength)) {
+      throw new Error("Response length must be short, balanced, or detailed.");
+    }
+    if (settings.responsePersonality !== undefined &&
+      !RESPONSE_PERSONALITIES.has(settings.responsePersonality)) {
+      throw new Error("The selected response personality is not supported.");
     }
     for (const [key, label] of Object.entries(BOOLEAN_PREFERENCE_LABELS)) {
       if (settings[key] !== undefined && typeof settings[key] !== "boolean") {
@@ -182,6 +264,13 @@ function createStorage({
           throw new Error(`The saved ${label} setting has an invalid format and was not changed.`);
         }
       }
+      if (current.encryptedMemory !== undefined && typeof current.encryptedMemory !== "string") {
+        throw new Error("Saved AI memory has an invalid format and settings were not changed.");
+      }
+      readEnumPreference(current, "language", LANGUAGES, "en");
+      readEnumPreference(current, "responseLength", RESPONSE_LENGTHS, "balanced");
+      readEnumPreference(current, "responsePersonality", RESPONSE_PERSONALITIES, "friendly");
+      readTextPreference(current, "customPersonality");
       if (current.theme !== undefined && !THEME_MODES.has(current.theme)) {
         throw new Error("The saved color theme setting has an invalid format and was not changed.");
       }
@@ -196,8 +285,16 @@ function createStorage({
         autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate ?? current.autoRelaunchAfterUpdate ?? true,
         familyFriendlyMode: settings.familyFriendlyMode ?? current.familyFriendlyMode ?? true,
         useHardwareAcceleration: settings.useHardwareAcceleration ?? current.useHardwareAcceleration ?? true,
+        launchOnStartup: settings.launchOnStartup ?? current.launchOnStartup ?? false,
+        autoCheckForUpdates: settings.autoCheckForUpdates ?? current.autoCheckForUpdates ?? true,
+        confirmBeforeClosing: settings.confirmBeforeClosing ?? current.confirmBeforeClosing ?? false,
         createDesktopShortcut: settings.createDesktopShortcut ?? current.createDesktopShortcut ?? shortcutDefaults.createDesktopShortcut,
         createStartMenuShortcut: settings.createStartMenuShortcut ?? current.createStartMenuShortcut ?? shortcutDefaults.createStartMenuShortcut,
+        language: settings.language ?? current.language ?? "en",
+        responseLength: settings.responseLength ?? current.responseLength ?? "balanced",
+        responsePersonality: settings.responsePersonality ?? current.responsePersonality ?? "friendly",
+        customPersonality: settings.customPersonality?.trim() ?? current.customPersonality ?? "",
+        aiMemoryEnabled: settings.aiMemoryEnabled ?? current.aiMemoryEnabled ?? false,
         theme: settings.theme ?? current.theme ?? "dark"
       };
 
@@ -214,6 +311,30 @@ function createStorage({
         next.encryptedKey = current.encryptedKey;
       }
 
+      let aiMemory = settings.aiMemory?.trim();
+      if (aiMemory === undefined && current.encryptedMemory) {
+        if (!safeStorage.isEncryptionAvailable()) {
+          throw new Error("Windows secure storage is unavailable; saved AI memory cannot be updated.");
+        }
+        try {
+          aiMemory = safeStorage.decryptString(Buffer.from(current.encryptedMemory, "base64"));
+        } catch (error) {
+          throw new Error("Saved AI memory could not be decrypted.", { cause: error });
+        }
+      }
+      if (aiMemory) {
+        if (!safeStorage.isEncryptionAvailable()) {
+          throw new Error("Windows secure storage is unavailable. AI memory was not saved.");
+        }
+        try {
+          next.encryptedMemory = safeStorage.encryptString(aiMemory).toString("base64");
+        } catch (error) {
+          throw new Error(`AI memory could not be encrypted: ${error.message}`, { cause: error });
+        }
+      } else if (settings.aiMemory === undefined && current.encryptedMemory) {
+        next.encryptedMemory = current.encryptedMemory;
+      }
+
       await writeJsonAtomically(file, next);
       return {
         model: next.model,
@@ -221,8 +342,17 @@ function createStorage({
         autoRelaunchAfterUpdate: next.autoRelaunchAfterUpdate,
         familyFriendlyMode: next.familyFriendlyMode,
         useHardwareAcceleration: next.useHardwareAcceleration,
+        launchOnStartup: next.launchOnStartup,
+        autoCheckForUpdates: next.autoCheckForUpdates,
+        confirmBeforeClosing: next.confirmBeforeClosing,
         createDesktopShortcut: next.createDesktopShortcut,
         createStartMenuShortcut: next.createStartMenuShortcut,
+        language: next.language,
+        responseLength: next.responseLength,
+        responsePersonality: next.responsePersonality,
+        customPersonality: next.customPersonality,
+        aiMemoryEnabled: next.aiMemoryEnabled,
+        aiMemory: aiMemory || "",
         theme: next.theme
       };
     });

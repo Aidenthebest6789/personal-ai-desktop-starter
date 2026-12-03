@@ -39,7 +39,8 @@ function renderHistory(items) {
   conversation = items;
   messagesEl.replaceChildren();
   if (!items.length) {
-    messagesEl.innerHTML = `<div id="welcome" class="welcome"><div class="welcome-mark">✦</div><h2>What can I help you with?</h2><p>Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p><div class="suggestions"><button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b>Plan a project</b><small>Turn an idea into a plan</small></span></button><button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b>Learn something</b><small>Get a clear explanation</small></span></button><button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b>Debug code</b><small>Work through a coding issue</small></span></button><button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b>Brainstorm ideas</b><small>Explore possibilities</small></span></button></div></div>`;
+    messagesEl.innerHTML = `<div id="welcome" class="welcome"><div class="welcome-mark">✦</div><h2 data-i18n="welcomeTitle">What can I help you with?</h2><p data-i18n="welcomeDescription">Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p><div class="suggestions"><button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b data-i18n="planProject">Plan a project</b><small data-i18n="planProjectDescription">Turn an idea into a plan</small></span></button><button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b data-i18n="learnSomething">Learn something</b><small data-i18n="learnSomethingDescription">Get a clear explanation</small></span></button><button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b data-i18n="debugCode">Debug code</b><small data-i18n="debugCodeDescription">Work through a coding issue</small></span></button><button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b data-i18n="brainstormIdeas">Brainstorm ideas</b><small data-i18n="brainstormIdeasDescription">Explore possibilities</small></span></button></div></div>`;
+    window.applyLocale(savedSettings?.language || "en");
     return;
   }
   const fragment = document.createDocumentFragment();
@@ -255,12 +256,40 @@ function hasUnsavedSettings() {
   const model = $("modelInput").value.trim() || DEFAULT_MODEL;
   return model !== savedSettings.model ||
     Boolean($("apiKey").value.trim()) ||
+    $("launchOnStartup").checked !== savedSettings.launchOnStartup ||
+    $("autoCheckForUpdates").checked !== savedSettings.autoCheckForUpdates ||
+    $("confirmBeforeClosing").checked !== savedSettings.confirmBeforeClosing ||
+    $("language").value !== savedSettings.language ||
+    $("responseLength").value !== savedSettings.responseLength ||
+    $("responsePersonality").value !== savedSettings.responsePersonality ||
+    $("customPersonality").value !== savedSettings.customPersonality ||
+    $("aiMemoryEnabled").checked !== savedSettings.aiMemoryEnabled ||
+    $("aiMemory").value !== savedSettings.aiMemory ||
     $("autoRelaunchAfterUpdate").checked !== savedSettings.autoRelaunchAfterUpdate ||
     $("familyFriendlyMode").checked !== savedSettings.familyFriendlyMode ||
     $("useHardwareAcceleration").checked !== savedSettings.useHardwareAcceleration ||
     $("createDesktopShortcut").checked !== savedSettings.createDesktopShortcut ||
     $("createStartMenuShortcut").checked !== savedSettings.createStartMenuShortcut ||
     $("themeMode").value !== savedSettings.theme;
+}
+
+function updateCustomPersonalityVisibility() {
+  const visible = $("responsePersonality").value === "custom";
+  $("customPersonalityLabel").hidden = !visible;
+  $("customPersonality").hidden = !visible;
+}
+
+function selectModel(model) {
+  const select = $("modelInput");
+  select.querySelector("[data-legacy-model]")?.remove();
+  if (![...select.options].some(option => option.value === model)) {
+    const option = document.createElement("option");
+    option.value = model;
+    option.textContent = `Saved model: ${model}`;
+    option.dataset.legacyModel = "true";
+    select.append(option);
+  }
+  select.value = model;
 }
 
 function applyTheme(theme) {
@@ -276,6 +305,15 @@ async function refreshSettings() {
   savedSettings = {
     model: settings.model,
     hasApiKey: settings.hasApiKey,
+    launchOnStartup: settings.launchOnStartup,
+    autoCheckForUpdates: settings.autoCheckForUpdates,
+    confirmBeforeClosing: settings.confirmBeforeClosing,
+    language: settings.language,
+    responseLength: settings.responseLength,
+    responsePersonality: settings.responsePersonality,
+    customPersonality: settings.customPersonality,
+    aiMemoryEnabled: settings.aiMemoryEnabled,
+    aiMemory: settings.aiMemory,
     autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
     familyFriendlyMode: settings.familyFriendlyMode,
     useHardwareAcceleration: settings.useHardwareAcceleration,
@@ -284,13 +322,24 @@ async function refreshSettings() {
     theme: settings.theme
   };
   applyTheme(settings.theme);
+  window.applyLocale(settings.language);
   $("modelName").textContent = settings.model.split("/").pop();
-  $("connectionText").textContent = settings.hasApiKey ? "AI assistance configured" : "API key needed";
+  $("connectionText").textContent = settings.hasApiKey ? "AI configuration saved" : "API key needed";
   $("connectionText").previousElementSibling.classList.toggle("ok", settings.hasApiKey);
   $("keyStatus").textContent = settings.hasApiKey
     ? "An encrypted API key is saved on this PC. Leave blank to keep it."
     : "No API key saved yet.";
-  $("modelInput").value = settings.model;
+  selectModel(settings.model);
+  $("launchOnStartup").checked = settings.launchOnStartup;
+  $("autoCheckForUpdates").checked = settings.autoCheckForUpdates;
+  $("confirmBeforeClosing").checked = settings.confirmBeforeClosing;
+  $("language").value = settings.language;
+  $("responseLength").value = settings.responseLength;
+  $("responsePersonality").value = settings.responsePersonality;
+  $("customPersonality").value = settings.customPersonality;
+  $("aiMemoryEnabled").checked = settings.aiMemoryEnabled;
+  $("aiMemory").value = settings.aiMemory;
+  updateCustomPersonalityVisibility();
   $("autoRelaunchAfterUpdate").checked = settings.autoRelaunchAfterUpdate;
   $("familyFriendlyMode").checked = settings.familyFriendlyMode;
   $("useHardwareAcceleration").checked = settings.useHardwareAcceleration;
@@ -305,7 +354,8 @@ async function refreshSettings() {
 
 function switchSettingsTab(tab) {
   const tabs = [
-    ["aiSettingsTab", "aiSettingsPanel"],
+    ["generalSettingsTab", "generalSettingsPanel"],
+    ["aiConfigurationSettingsTab", "aiConfigurationSettingsPanel"],
     ["configurationSettingsTab", "configurationSettingsPanel"],
     ["aboutSettingsTab", "aboutSettingsPanel"]
   ];
@@ -481,6 +531,7 @@ async function send(text) {
 function closeSettings() {
   if (hasUnsavedSettings() && !window.confirm("Discard your unsaved settings?")) return;
   applyTheme(savedSettings?.theme || "dark");
+  window.applyLocale(savedSettings?.language || "en");
   $("settingsModal").classList.add("hidden");
   $("apiKey").value = "";
 }
@@ -609,7 +660,7 @@ $("openSettings").addEventListener("click", async () => {
   try {
     await refreshSettings();
     $("settingsModal").classList.remove("hidden");
-    $("aiSettingsTab").focus();
+    $("generalSettingsTab").focus();
   } catch (error) {
     showAppNotification({
       type: "failure",
@@ -634,7 +685,10 @@ document.addEventListener("keydown", event => {
   }
   if (!$("settingsModal").classList.contains("hidden")) closeSettings();
 });
-$("aiSettingsTab").addEventListener("click", () => switchSettingsTab("aiSettingsTab"));
+$("generalSettingsTab").addEventListener("click", () => switchSettingsTab("generalSettingsTab"));
+$("aiConfigurationSettingsTab").addEventListener("click", () =>
+  switchSettingsTab("aiConfigurationSettingsTab")
+);
 $("configurationSettingsTab").addEventListener("click", () => switchSettingsTab("configurationSettingsTab"));
 $("aboutSettingsTab").addEventListener("click", () => switchSettingsTab("aboutSettingsTab"));
 document.querySelectorAll(".settings-tab").forEach((tab, index, tabs) => {
@@ -648,7 +702,25 @@ document.querySelectorAll(".settings-tab").forEach((tab, index, tabs) => {
   });
 });
 $("modelInput").addEventListener("input", updateSaveBar);
+$("modelInput").addEventListener("change", updateSaveBar);
 $("apiKey").addEventListener("input", updateSaveBar);
+$("launchOnStartup").addEventListener("change", updateSaveBar);
+$("autoCheckForUpdates").addEventListener("change", updateSaveBar);
+$("confirmBeforeClosing").addEventListener("change", updateSaveBar);
+$("language").addEventListener("change", updateSaveBar);
+$("language").addEventListener("change", () => window.applyLocale($("language").value));
+$("responseLength").addEventListener("change", updateSaveBar);
+$("responsePersonality").addEventListener("change", () => {
+  updateCustomPersonalityVisibility();
+  updateSaveBar();
+});
+$("customPersonality").addEventListener("input", updateSaveBar);
+$("aiMemoryEnabled").addEventListener("change", updateSaveBar);
+$("aiMemory").addEventListener("input", updateSaveBar);
+$("clearAiMemory").addEventListener("click", () => {
+  $("aiMemory").value = "";
+  updateSaveBar();
+});
 $("autoRelaunchAfterUpdate").addEventListener("change", updateSaveBar);
 $("familyFriendlyMode").addEventListener("change", updateSaveBar);
 $("useHardwareAcceleration").addEventListener("change", updateSaveBar);
@@ -666,6 +738,15 @@ $("saveSettings").addEventListener("click", async () => {
     await window.personalAI.saveSettings({
       apiKey: $("apiKey").value,
       model: $("modelInput").value,
+      launchOnStartup: $("launchOnStartup").checked,
+      autoCheckForUpdates: $("autoCheckForUpdates").checked,
+      confirmBeforeClosing: $("confirmBeforeClosing").checked,
+      language: $("language").value,
+      responseLength: $("responseLength").value,
+      responsePersonality: $("responsePersonality").value,
+      customPersonality: $("customPersonality").value,
+      aiMemoryEnabled: $("aiMemoryEnabled").checked,
+      aiMemory: $("aiMemory").value,
       autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked,
       familyFriendlyMode: $("familyFriendlyMode").checked,
       useHardwareAcceleration: $("useHardwareAcceleration").checked,

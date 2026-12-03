@@ -25,7 +25,7 @@
     "extraResources": [
       {
         "from": "src/assets/personal-ai-app-icon.ico",
-        "to": "personal-ai-app-icon.ico"
+        "to": "personal-ai-app-icon-v2.ico"
       }
     ],
     "directories": {
