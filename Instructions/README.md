@@ -18,7 +18,7 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
 3. Publish a version higher than the latest release. GitHub's latest release and this project's current version are `1.0.16`, so the next release is:
 
    ```powershell
-   npm run release -- 1.0.17
+   npm run release -- 2.0.0
    ```
 
 The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates when they launch and download available updates in the background. Use **Restart to update** under **Settings → About Personal AI** to apply one; users do not need to download and reinstall the setup file for every release. The **Relaunch after updating** option is on by default and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
