@@ -80,7 +80,7 @@ Personal AI is applying to the SignPath Foundation open-source program. Until ap
 
 - Author, reviewer, and approver: [Aidenthebest6789](https://github.com/Aidenthebest6789).
 
-- The app does not collect or transmit data for code signing purposes. See [Privacy](#privacy) for what the app itself sends.
+- This app does not collect or transmit data for code signing purposes. See [Privacy](#privacy) for what the app itself sends.
 
 ## Security
 
