@@ -14,6 +14,7 @@ let contextMenuConversationId = null;
 let contextMenuTrigger = null;
 let renamingConversationId = null;
 let applicationInitialized = false;
+let currentMainView = "assistant";
 const systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 function createMessageElement(role, content, isError = false) {
@@ -24,7 +25,31 @@ function createMessageElement(role, content, isError = false) {
   avatar.textContent = role === "user" ? "Y" : "✦";
   const bubble = document.createElement("div");
   bubble.className = "bubble" + (isError ? " error" : "");
-  bubble.textContent = content;
+  if (role === "assistant") {
+    const linkPattern = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)]+)\)/g;
+    let offset = 0;
+    for (const match of content.matchAll(linkPattern)) {
+      bubble.append(document.createTextNode(content.slice(offset, match.index)));
+      try {
+        const url = new URL(match[2]);
+        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+          throw new Error("Unsupported link URL.");
+        }
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = match[1];
+        bubble.append(link);
+      } catch {
+        bubble.append(document.createTextNode(match[0]));
+      }
+      offset = match.index + match[0].length;
+    }
+    bubble.append(document.createTextNode(content.slice(offset)));
+  } else {
+    bubble.textContent = content;
+  }
   row.append(avatar, bubble);
   return { row, bubble };
 }
@@ -111,6 +136,75 @@ function syncActiveConversation() {
 
 async function saveConversations() {
   await window.personalAI.saveHistory(conversations);
+}
+
+function updateMainViewChrome() {
+  const pluginsActive = currentMainView === "plugins";
+  $("mainViewTitle").dataset.i18n = pluginsActive ? "plugins" : "assistant";
+  $("mainViewEyebrow").dataset.i18n = pluginsActive ? "pluginMarketplace" : "personalWorkspace";
+  window.applyLocale(savedSettings?.language || "en");
+  $("modelPill").hidden = pluginsActive;
+}
+
+function switchMainView(view) {
+  currentMainView = view === "plugins" ? "plugins" : "assistant";
+  const pluginsActive = currentMainView === "plugins";
+  $("chatView").hidden = pluginsActive;
+  $("pluginsView").hidden = !pluginsActive;
+  $("assistantNav").classList.toggle("active", !pluginsActive);
+  $("assistantNav").setAttribute("aria-current", String(!pluginsActive));
+  $("pluginsNav").classList.toggle("active", pluginsActive);
+  $("pluginsNav").setAttribute("aria-current", String(pluginsActive));
+  updateMainViewChrome();
+  if (pluginsActive) refreshDuckDuckGoPluginStatus();
+}
+
+function renderDuckDuckGoPluginStatus(status) {
+  const toggle = $("duckDuckGoPluginToggle");
+  const badge = $("duckDuckGoInstallBadge");
+  const hint = $("duckDuckGoPluginHint");
+  const message = $("duckDuckGoPluginStatus");
+  const enabled = Boolean(status.enabled && !status.error);
+  toggle.checked = enabled;
+  badge.classList.remove("enabled", "error");
+  if (status.error) {
+    badge.textContent = "Unavailable";
+    badge.classList.add("error");
+    hint.textContent = "Installation failed. Turn the plugin on to try again.";
+    message.textContent = status.error;
+  } else if (enabled && status.active) {
+    badge.textContent = "Enabled";
+    badge.classList.add("enabled");
+    hint.textContent = "Installed and active. The assistant can search the web.";
+    message.textContent = "DuckDuckGo Search is ready for the assistant to use automatically.";
+  } else if (enabled && status.restartRequired) {
+    badge.textContent = "Restart required";
+    badge.classList.add("enabled");
+    hint.textContent = "Installed. Restart Personal AI to activate web search.";
+    message.textContent = "The plugin is installed and enabled. Restart Personal AI to activate it.";
+  } else if (status.installed) {
+    badge.textContent = "Installed · disabled";
+    hint.textContent = "Installed locally but disabled; it is not available to the assistant.";
+    message.textContent = "The plugin is installed but not available to chats while disabled.";
+  } else {
+    badge.textContent = "Available";
+    hint.textContent = "Not installed. Enabling installs the bundled plugin locally.";
+    message.textContent = "The plugin and its required code are bundled with Personal AI; enabling it installs it locally.";
+  }
+}
+
+async function refreshDuckDuckGoPluginStatus() {
+  $("duckDuckGoPluginStatus").textContent = "Checking plugin status…";
+  try {
+    renderDuckDuckGoPluginStatus(await window.personalAI.getDuckDuckGoPlugin());
+  } catch (error) {
+    renderDuckDuckGoPluginStatus({
+      installed: false,
+      enabled: false,
+      active: false,
+      error: error.message || "Plugin status could not be loaded."
+    });
+  }
 }
 
 function generateConversationTitle(chatId, prompt) {
@@ -249,6 +343,7 @@ function openConversation(chatId) {
   if (busy) return;
   const chat = conversations.find(item => item.id === chatId);
   if (!chat) return;
+  switchMainView("assistant");
   activeConversationId = chat.id;
   renderHistory(chat.messages);
   renderConversationList();
@@ -423,6 +518,7 @@ async function refreshSettings() {
   };
   applyAppearance(settings);
   window.applyLocale(settings.language);
+  updateMainViewChrome();
   $("modelName").textContent = settings.model.split("/").pop();
   $("connectionText").textContent = settings.hasApiKey ? "AI configuration saved" : "API key needed";
   $("connectionText").previousElementSibling.classList.toggle("ok", settings.hasApiKey);
@@ -668,11 +764,47 @@ document.addEventListener("click", event => {
 });
 $("newChat").addEventListener("click", async () => {
   if (busy) return;
+  switchMainView("assistant");
   if (conversation.length === 0 && activeConversationId) {
     promptEl.focus();
     return;
   }
   startNewConversation();
+});
+$("assistantNav").addEventListener("click", () => switchMainView("assistant"));
+$("pluginsNav").addEventListener("click", () => switchMainView("plugins"));
+$("duckDuckGoPluginToggle").addEventListener("change", async event => {
+  const toggle = event.currentTarget;
+  const enabled = toggle.checked;
+  toggle.disabled = true;
+  $("duckDuckGoPluginStatus").textContent = enabled
+    ? "Installing DuckDuckGo Search locally…"
+    : "Uninstalling DuckDuckGo Search…";
+  try {
+    const status = await window.personalAI.setDuckDuckGoPluginEnabled(enabled);
+    renderDuckDuckGoPluginStatus(status);
+    showAppNotification({
+      type: "success",
+      title: enabled ? "DuckDuckGo Search installed" : "DuckDuckGo Search uninstalled",
+      message: enabled
+        ? "The plugin is installed and enabled. Restart Personal AI to activate web search."
+        : "The plugin has been disabled and removed. It is no longer available to the assistant."
+    });
+  } catch (error) {
+    toggle.checked = !enabled;
+    $("duckDuckGoInstallBadge").textContent = enabled ? "Installation failed" : "Removal failed";
+    $("duckDuckGoInstallBadge").classList.remove("enabled");
+    $("duckDuckGoInstallBadge").classList.add("error");
+    $("duckDuckGoPluginHint").textContent = error.message || "The plugin could not be installed.";
+    $("duckDuckGoPluginStatus").textContent = error.message || "The plugin state could not be changed.";
+    showAppNotification({
+      type: "failure",
+      title: enabled ? "Plugin installation failed" : "Plugin could not be removed",
+      message: error.message || "DuckDuckGo Search was not changed."
+    });
+  } finally {
+    toggle.disabled = false;
+  }
 });
 $("conversationList").addEventListener("click", event => {
   const button = event.target.closest("[data-conversation-id]");
@@ -984,8 +1116,11 @@ async function initializeApplication() {
     }
     renderConversationList();
     await refreshSettings();
+    await refreshDuckDuckGoPluginStatus();
     for (const chat of conversations) {
-      if (chat.title === "New chat" && chat.messages.length) {
+      if ((!chat.title.trim() ||
+        chat.title === "New chat" ||
+        chat.title === "The model returned an empty response.") && chat.messages.length) {
         const firstPrompt = chat.messages.find(message => message.role === "user")?.content;
         if (firstPrompt) {
           chat.title = fallbackConversationTitle(firstPrompt);

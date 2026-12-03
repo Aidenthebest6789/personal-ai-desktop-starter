@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld("personalAI", {
   getAppVersion: () => ipcRenderer.invoke("app:version"),
   getAppLockState: () => ipcRenderer.invoke("app:lock-state"),
   unlockApp: pin => ipcRenderer.invoke("app:unlock", pin),
+  getDuckDuckGoPlugin: () => ipcRenderer.invoke("plugins:duckduckgo:get"),
+  setDuckDuckGoPluginEnabled: enabled => ipcRenderer.invoke("plugins:duckduckgo:set-enabled", enabled),
   clearChatHistory: () => ipcRenderer.invoke("history:clear"),
   getStoredDataInfo: () => ipcRenderer.invoke("data:info"),
   openStoredDataFolder: () => ipcRenderer.invoke("data:open"),

@@ -18,7 +18,7 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
 3. Check GitHub's latest published release and the version in `package.json`, then publish a higher version. For example, if both are `2.1.3`, use `2.1.4`:
 
    ```powershell
-   npm run release -- 2.1.4
+   npm run release -- 2.1.9
    ```
 
 The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates at launch by default and download available updates in the background; automatic checks can be disabled in **Settings → General**. Use **Restart to update** under **Settings → About Personal AI** to apply one; users do not need to download and reinstall the setup file for every release. The **Relaunch after updating** option is on by default in **Settings → Configuration** and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
@@ -29,7 +29,9 @@ The Windows app and setup use the original `src/assets/personal-ai-app-icon.ico`
 
 Before installation, the setup wizard displays `LEGAL.txt`, which contains the Privacy Policy and Terms of Service. The page starts with **I disagree** selected and blocks continuing until the document has been scrolled to the end and accepted. This is an installer gate; GitHub Releases does not provide a download-page consent gate.
 
-The app now keeps separate conversations in the sidebar and generates a short title after the first response. Conversation messages and titles remain in local app storage. Title generation sends the first message to Groq as an additional short request.
+The app keeps separate conversations in the sidebar and requests a short title after the first response. If Groq returns no usable title, Personal AI keeps a concise title derived from the first user message instead of displaying an error as the title. Older conversations with the previous empty-response placeholder are repaired on startup. Conversation messages and titles remain in local app storage; title generation sends the first message to Groq as an additional short request.
+
+The sidebar's **Plugins** page includes DuckDuckGo Search. It is bundled with Personal AI, installs locally when enabled, and requires a restart before the assistant can use it. The assistant can automatically search DuckDuckGo, retrieve public result pages, and cite source links. Search terms are sent to DuckDuckGo; no paid search key or separately downloaded runtime dependencies are required. Turning the plugin off removes its local module and configuration and immediately makes web search unavailable to chats.
 
 Settings tabs are ordered **General**, **AI Configuration**, **Configuration**, and **About Personal AI**. General contains Windows startup launch (off by default), language, automatic update checks (on by default), close confirmation (off by default), desktop and Start menu shortcut preferences, and hardware acceleration. The selected language applies to the app's primary interface and guides AI responses; English, Spanish, French, German, Portuguese, Japanese, Korean, and Chinese are available. Shortcut defaults reflect installer choices; changing them creates or removes the shortcuts and remembers the choices. Hardware acceleration is on by default. Turn it off to test software rendering if the UI stutters; restart the app for the change to take effect.
 

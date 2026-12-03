@@ -153,7 +153,60 @@ function createStorage({
 }) {
   const settingsFile = () => path.join(userDataPath(), "settings.json");
   const historyFile = () => path.join(userDataPath(), "history.json");
+  const pluginSettingsFile = () => path.join(userDataPath(), "plugin-settings.json");
   const updateResultFile = () => path.join(userDataPath(), "update-result.json");
+
+  async function readPluginSettings() {
+    const raw = await readJsonAfterPendingWrite(pluginSettingsFile(), {});
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error("Saved plugin settings have an invalid format.");
+    }
+    const duckDuckGoSearchEnabled = raw.duckDuckGoSearchEnabled ?? false;
+    if (typeof duckDuckGoSearchEnabled !== "boolean") {
+      throw new Error("The DuckDuckGo Search setting has an invalid format.");
+    }
+    return { duckDuckGoSearchEnabled };
+  }
+
+  function savePluginSettings(settings) {
+    if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+      throw new Error("Plugin settings must be provided as an object.");
+    }
+    if (settings.duckDuckGoSearchEnabled !== undefined &&
+      typeof settings.duckDuckGoSearchEnabled !== "boolean") {
+      throw new Error("The DuckDuckGo Search setting must be a boolean.");
+    }
+    const file = pluginSettingsFile();
+    return serializeFile(file, async () => {
+      const current = await readJson(file, {});
+      if (!current || typeof current !== "object" || Array.isArray(current)) {
+        throw new Error("Saved plugin settings have an invalid format and were not changed.");
+      }
+      if (current.duckDuckGoSearchEnabled !== undefined &&
+        typeof current.duckDuckGoSearchEnabled !== "boolean") {
+        throw new Error("The saved DuckDuckGo Search setting has an invalid format and was not changed.");
+      }
+      const next = {
+        duckDuckGoSearchEnabled: settings.duckDuckGoSearchEnabled ??
+          current.duckDuckGoSearchEnabled ?? false
+      };
+      await writeJsonAtomically(file, next);
+      return next;
+    });
+  }
+
+  function clearPluginSettings() {
+    const file = pluginSettingsFile();
+    return serializeFile(file, async () => {
+      try {
+        await fs.unlink(file);
+      } catch (error) {
+        if (error.code !== "ENOENT") {
+          throw new Error(`Could not remove plugin settings: ${error.message}`, { cause: error });
+        }
+      }
+    });
+  }
 
   async function readSettings() {
     const raw = await readJsonAfterPendingWrite(settingsFile(), {});
@@ -639,6 +692,9 @@ function createStorage({
   return {
     readSettings,
     saveSettings,
+    readPluginSettings,
+    savePluginSettings,
+    clearPluginSettings,
     verifyAppLockPin,
     getAppLockRecord,
     restoreAppLockRecord,

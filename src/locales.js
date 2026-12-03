@@ -66,7 +66,18 @@ const translations = {
     manageStoredData: "Manage stored data", storedDataLoading: "Loading local storage information…",
     refreshData: "Refresh", openDataFolder: "Open data folder",
     unlockTitle: "Unlock Personal AI", unlockDescription: "Enter your app PIN to continue.",
-    appPin: "App PIN", unlockButton: "Unlock", lockRecoveryNote: "There is no in-app PIN reset. If you forget it, you may need to remove local app data. This is a convenience lock, not a replacement for Windows account security."
+    appPin: "App PIN", unlockButton: "Unlock", lockRecoveryNote: "There is no in-app PIN reset. If you forget it, you may need to remove local app data. This is a convenience lock, not a replacement for Windows account security.",
+    plugins: "Plugins", pluginMarketplace: "PLUGIN MARKETPLACE",
+    pluginsDescription: "Extend Personal AI with features the assistant can use automatically.",
+    duckDuckGoPlugin: "DuckDuckGo Search",
+    duckDuckGoDescription: "Search the web, retrieve pages, extract useful information, and give the assistant source links.",
+    duckDuckGoDetails: "When enabled, the assistant can decide when web research will help. Search terms are sent to DuckDuckGo. This plugin is bundled with Personal AI and has no paid API or external package dependencies.",
+    duckDuckGoFeatureSearch: "Search DuckDuckGo for current information.",
+    duckDuckGoFeaturePages: "Retrieve public result pages and extract readable text.",
+    duckDuckGoFeatureSources: "Summarize multiple sources with links for checking.",
+    enablePlugin: "Enable plugin",
+    pluginNotInstalled: "Not installed. Enabling installs the bundled plugin locally.",
+    pluginStatusChecking: "Checking plugin status…"
   },
   es: {
     newChat: "Nuevo chat", workspace: "ESPACIO DE TRABAJO", assistant: "Asistente", recentChats: "CHATS RECIENTES",

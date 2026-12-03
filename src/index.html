@@ -25,10 +25,8 @@
       <div class="brand"><div class="brand-icon">✦</div><div><b>Personal AI</b><small>Your private assistant</small></div></div>
       <button id="newChat" class="new-chat">＋ <span data-i18n="newChat">New chat</span></button>
       <div class="side-label" data-i18n="workspace">WORKSPACE</div>
-      <div class="nav-item active">◈ <span data-i18n="assistant">Assistant</span></div>
-      <div class="nav-item muted">⌕ <span>Search tools</span><em>Coming soon</em></div>
-      <div class="nav-item muted">▤ <span>Files</span><em>Coming soon</em></div>
-      <div class="nav-item muted">⌘ <span>MCP connections</span><em>Coming soon</em></div>
+      <button id="assistantNav" class="nav-item active" type="button" aria-current="page" aria-controls="chatView">◈ <span data-i18n="assistant">Assistant</span></button>
+      <button id="pluginsNav" class="nav-item" type="button" aria-current="false" aria-controls="pluginsView">⌘ <span data-i18n="plugins">Plugins</span></button>
       <div class="side-label" data-i18n="recentChats">RECENT CHATS</div>
       <nav id="conversationList" class="conversation-list" aria-label="Recent conversations"></nav>
       <div id="conversationContextMenu" class="conversation-context-menu hidden" role="menu" aria-label="Conversation actions">
@@ -42,27 +40,62 @@
       </div>
     </aside>
     <main class="main">
-      <header class="topbar"><div><span class="eyebrow" data-i18n="personalWorkspace">PERSONAL WORKSPACE</span><h1 data-i18n="assistant">Assistant</h1></div><div class="model-pill"><span class="dot"></span><span id="modelName">Nemotron</span></div></header>
-      <section id="messages" class="messages">
-        <div id="welcome" class="welcome">
-          <div class="welcome-mark">✦</div>
-          <h2 data-i18n="welcomeTitle">What can I help you with?</h2>
-          <p data-i18n="welcomeDescription">Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p>
-          <div class="suggestions">
-            <button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b data-i18n="planProject">Plan a project</b><small data-i18n="planProjectDescription">Turn an idea into a plan</small></span></button>
-            <button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b data-i18n="learnSomething">Learn something</b><small data-i18n="learnSomethingDescription">Get a clear explanation</small></span></button>
-            <button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b data-i18n="debugCode">Debug code</b><small data-i18n="debugCodeDescription">Work through a coding issue</small></span></button>
-            <button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b data-i18n="brainstormIdeas">Brainstorm ideas</b><small data-i18n="brainstormIdeasDescription">Explore possibilities</small></span></button>
+      <header class="topbar"><div><span id="mainViewEyebrow" class="eyebrow" data-i18n="personalWorkspace">PERSONAL WORKSPACE</span><h1 id="mainViewTitle" data-i18n="assistant">Assistant</h1></div><div id="modelPill" class="model-pill"><span class="dot"></span><span id="modelName">Nemotron</span></div></header>
+      <div id="chatView" class="main-view">
+        <section id="messages" class="messages">
+          <div id="welcome" class="welcome">
+            <div class="welcome-mark">✦</div>
+            <h2 data-i18n="welcomeTitle">What can I help you with?</h2>
+            <p data-i18n="welcomeDescription">Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p>
+            <div class="suggestions">
+              <button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b data-i18n="planProject">Plan a project</b><small data-i18n="planProjectDescription">Turn an idea into a plan</small></span></button>
+              <button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b data-i18n="learnSomething">Learn something</b><small data-i18n="learnSomethingDescription">Get a clear explanation</small></span></button>
+              <button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b data-i18n="debugCode">Debug code</b><small data-i18n="debugCodeDescription">Work through a coding issue</small></span></button>
+              <button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b data-i18n="brainstormIdeas">Brainstorm ideas</b><small data-i18n="brainstormIdeasDescription">Explore possibilities</small></span></button>
+            </div>
           </div>
+        </section>
+        <div class="composer-wrap">
+          <form id="chatForm" class="composer">
+            <textarea id="prompt" rows="1" placeholder="Message Personal AI…" data-i18n-placeholder="messagePlaceholder" autocomplete="off"></textarea>
+            <div class="composer-footer"><span data-i18n="aiMistakes">AI can make mistakes. Check important information.</span><button id="sendButton" type="submit" aria-label="Send">↑</button></div>
+          </form>
+          <div class="composer-hint" data-i18n="composerHint">Enter to send · Shift + Enter for a new line</div>
         </div>
-      </section>
-      <div class="composer-wrap">
-        <form id="chatForm" class="composer">
-          <textarea id="prompt" rows="1" placeholder="Message Personal AI…" data-i18n-placeholder="messagePlaceholder" autocomplete="off"></textarea>
-          <div class="composer-footer"><span data-i18n="aiMistakes">AI can make mistakes. Check important information.</span><button id="sendButton" type="submit" aria-label="Send">↑</button></div>
-        </form>
-        <div class="composer-hint" data-i18n="composerHint">Enter to send · Shift + Enter for a new line</div>
       </div>
+      <section id="pluginsView" class="plugins-view" hidden aria-labelledby="pluginsPageTitle">
+        <div class="plugins-intro">
+          <span class="eyebrow" data-i18n="pluginMarketplace">PLUGIN MARKETPLACE</span>
+          <h2 id="pluginsPageTitle" data-i18n="plugins">Plugins</h2>
+          <p data-i18n="pluginsDescription">Extend Personal AI with features the assistant can use automatically.</p>
+        </div>
+        <article class="plugin-card">
+          <div class="plugin-card-heading">
+            <div class="plugin-icon" aria-hidden="true">⌕</div>
+            <div class="plugin-card-title">
+              <div class="plugin-title-row">
+                <h3 data-i18n="duckDuckGoPlugin">DuckDuckGo Search</h3>
+                <span id="duckDuckGoInstallBadge" class="plugin-status-badge">Checking…</span>
+              </div>
+              <p data-i18n="duckDuckGoDescription">Search the web, retrieve pages, extract useful information, and give the assistant source links.</p>
+            </div>
+          </div>
+          <p class="plugin-details" data-i18n="duckDuckGoDetails">When enabled, the assistant can decide when web research will help. Search terms are sent to DuckDuckGo. This plugin is bundled with Personal AI and has no paid API or external package dependencies.</p>
+          <ul class="plugin-features">
+            <li data-i18n="duckDuckGoFeatureSearch">Search DuckDuckGo for current information.</li>
+            <li data-i18n="duckDuckGoFeaturePages">Retrieve public result pages and extract readable text.</li>
+            <li data-i18n="duckDuckGoFeatureSources">Summarize multiple sources with links for checking.</li>
+          </ul>
+          <label class="plugin-enable-row" for="duckDuckGoPluginToggle">
+            <span>
+              <strong data-i18n="enablePlugin">Enable plugin</strong>
+              <small id="duckDuckGoPluginHint" data-i18n="pluginNotInstalled">Not installed. Enabling installs the bundled plugin locally.</small>
+            </span>
+            <input id="duckDuckGoPluginToggle" type="checkbox" role="switch">
+          </label>
+          <p id="duckDuckGoPluginStatus" class="plugin-status-message" role="status" aria-live="polite" data-i18n="pluginStatusChecking">Checking plugin status…</p>
+        </article>
+      </section>
     </main>
   </div>
 

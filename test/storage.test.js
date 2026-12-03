@@ -279,6 +279,40 @@ test("invalid PINs cannot be saved and enabling the lock requires a PIN", async 
   assert.equal(fs.existsSync(path.join(directory, "settings.json")), false);
 });
 
+test("DuckDuckGo plugin settings default off and persist locally", async t => {
+  const { storage, directory } = createTestStorage(t);
+  assert.deepEqual(await storage.readPluginSettings(), {
+    duckDuckGoSearchEnabled: false
+  });
+  await storage.savePluginSettings({ duckDuckGoSearchEnabled: true });
+  assert.deepEqual(await storage.readPluginSettings(), {
+    duckDuckGoSearchEnabled: true
+  });
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(directory, "plugin-settings.json"), "utf8")),
+    { duckDuckGoSearchEnabled: true }
+  );
+  await storage.clearPluginSettings();
+  assert.equal((await storage.readPluginSettings()).duckDuckGoSearchEnabled, false);
+  assert.equal(fs.existsSync(path.join(directory, "plugin-settings.json")), false);
+});
+
+test("invalid DuckDuckGo plugin settings are rejected without overwriting", async t => {
+  const { storage, directory } = createTestStorage(t);
+  assert.throws(
+    () => storage.savePluginSettings({ duckDuckGoSearchEnabled: "yes" }),
+    /must be a boolean/
+  );
+  assert.equal(fs.existsSync(path.join(directory, "plugin-settings.json")), false);
+  const pluginSettingsFile = path.join(directory, "plugin-settings.json");
+  fs.writeFileSync(pluginSettingsFile, JSON.stringify({ duckDuckGoSearchEnabled: "yes" }), "utf8");
+  await assert.rejects(storage.readPluginSettings(), /setting has an invalid format/);
+  await assert.rejects(
+    storage.savePluginSettings({ duckDuckGoSearchEnabled: false }),
+    /invalid format and was not changed/
+  );
+});
+
 test("shortcut defaults reflect installer choices and saved preferences survive reopening", async t => {
   const { storage, directory, safeStorage } = createTestStorage(t, true, {
     createDesktopShortcut: false,
