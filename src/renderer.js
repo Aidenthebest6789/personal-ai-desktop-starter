@@ -602,26 +602,35 @@ function renderDuckDuckGoPluginStatus(status) {
   if (status.error) {
     badge.textContent = "Unavailable";
     badge.classList.add("error");
-    hint.textContent = "Installation failed. Turn the plugin on to try again.";
+    hint.textContent = "The MCP server is unavailable. Check the message below and try again.";
     message.textContent = status.error;
-  } else if (enabled && status.active) {
-    badge.textContent = "Enabled";
+  } else if (status.serverStatus === "starting") {
+    badge.textContent = "Starting";
     badge.classList.add("enabled");
-    hint.textContent = "Installed and active. The assistant can search the web.";
-    message.textContent = "DuckDuckGo Search is ready for the assistant to use automatically.";
-  } else if (enabled && status.restartRequired) {
-    badge.textContent = "Restart required";
+    hint.textContent = "Starting uvx duckduckgo-mcp-server…";
+    message.textContent = "Starting the DuckDuckGo MCP server.";
+  } else if (status.serverStatus === "stopping") {
+    badge.textContent = "Stopping";
+    hint.textContent = "Stopping uvx duckduckgo-mcp-server…";
+    message.textContent = "Stopping the DuckDuckGo MCP server.";
+  } else if (status.serverRunning && !enabled) {
+    badge.textContent = "Running";
     badge.classList.add("enabled");
-    hint.textContent = "Installed. Restart Personal AI to activate web search.";
-    message.textContent = "The plugin is installed and enabled. Restart Personal AI to activate it.";
+    hint.textContent = "The MCP server started. Finishing plugin setup.";
+    message.textContent = "uvx duckduckgo-mcp-server is running.";
+  } else if (enabled && status.active && status.serverRunning) {
+    badge.textContent = "Running";
+    badge.classList.add("enabled");
+    hint.textContent = "The DuckDuckGo MCP server is running and the assistant can search the web.";
+    message.textContent = "uvx duckduckgo-mcp-server is running.";
   } else if (status.installed) {
-    badge.textContent = "Installed · disabled";
-    hint.textContent = "Installed locally but disabled; it is not available to the assistant.";
-    message.textContent = "The plugin is installed but not available to chats while disabled.";
+    badge.textContent = "Running · disabled";
+    hint.textContent = "Disabled. The MCP server is stopped and unavailable to the assistant.";
+    message.textContent = "DuckDuckGo Search is installed but disabled.";
   } else {
     badge.textContent = "Available";
-    hint.textContent = "Not installed. Enabling installs the bundled plugin locally.";
-    message.textContent = "The plugin and its required code are bundled with Personal AI; enabling it installs it locally.";
+    hint.textContent = "Enabling starts uvx duckduckgo-mcp-server. Astral uv must be installed.";
+    message.textContent = "The DuckDuckGo MCP server is stopped.";
   }
 }
 
@@ -644,21 +653,21 @@ async function handleDuckDuckGoToggle(event) {
   const enabled = toggle.checked;
   toggle.disabled = true;
   $("duckDuckGoPluginStatus").textContent = enabled
-    ? "Installing DuckDuckGo Search locally…"
-    : "Uninstalling DuckDuckGo Search…";
+    ? "Starting the DuckDuckGo MCP server…"
+    : "Stopping the DuckDuckGo MCP server…";
   try {
     const status = await window.personalAI.setDuckDuckGoPluginEnabled(enabled);
     renderDuckDuckGoPluginStatus(status);
     showAppNotification({
       type: "success",
-      title: enabled ? "DuckDuckGo Search installed" : "DuckDuckGo Search uninstalled",
+      title: enabled ? "DuckDuckGo Search enabled" : "DuckDuckGo Search disabled",
       message: enabled
-        ? "The plugin is installed and enabled. Restart Personal AI to activate web search."
-        : "The plugin has been disabled and removed. It is no longer available to the assistant."
+        ? "uvx duckduckgo-mcp-server is running. The assistant can use DuckDuckGo Search now."
+        : "The MCP server has stopped. DuckDuckGo Search is no longer available to the assistant."
     });
   } catch (error) {
     toggle.checked = !enabled;
-    $("duckDuckGoInstallBadge").textContent = enabled ? "Installation failed" : "Removal failed";
+    $("duckDuckGoInstallBadge").textContent = enabled ? "Server failed to start" : "Could not stop server";
     $("duckDuckGoInstallBadge").classList.remove("enabled");
     $("duckDuckGoInstallBadge").classList.add("error");
     $("duckDuckGoPluginHint").textContent = errorMessage(error, "The plugin could not be installed.");
@@ -1206,6 +1215,9 @@ function wireNavigationEvents() {
   $("assistantNav").addEventListener("click", () => switchMainView("assistant"));
   $("pluginsNav").addEventListener("click", () => switchMainView("plugins"));
   $("duckDuckGoPluginToggle").addEventListener("change", handleDuckDuckGoToggle);
+  window.personalAI.onDuckDuckGoPluginStatus(status => {
+    if (currentMainView === "plugins") renderDuckDuckGoPluginStatus(status);
+  });
 }
 
 function wireConversationEvents() {

@@ -71,12 +71,12 @@ const translations = {
     pluginsDescription: "Extend Personal AI with features the assistant can use automatically.",
     duckDuckGoPlugin: "DuckDuckGo Search",
     duckDuckGoDescription: "Search the web, retrieve pages, extract useful information, and give the assistant source links.",
-    duckDuckGoDetails: "When enabled, the assistant can decide when web research will help. Search terms are sent to DuckDuckGo. This plugin is bundled with Personal AI and has no paid API or external package dependencies.",
+    duckDuckGoDetails: "When enabled, the assistant can decide when web research will help. Search terms are sent to DuckDuckGo. Requires Astral uv (which provides uvx); Personal AI starts and stops uvx duckduckgo-mcp-server with this setting. Disabling it leaves uv's shared package cache intact.",
     duckDuckGoFeatureSearch: "Search DuckDuckGo for current information.",
     duckDuckGoFeaturePages: "Retrieve public result pages and extract readable text.",
     duckDuckGoFeatureSources: "Summarize multiple sources with links for checking.",
     enablePlugin: "Enable plugin",
-    pluginNotInstalled: "Not installed. Enabling installs the bundled plugin locally.",
+    pluginNotInstalled: "Not running. Enabling starts uvx duckduckgo-mcp-server; Astral uv must be installed first.",
     pluginStatusChecking: "Checking plugin status…"
   },
   es: {

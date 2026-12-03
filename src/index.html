@@ -116,7 +116,7 @@
               <p data-i18n="duckDuckGoDescription">Search the web, retrieve pages, extract useful information, and give the assistant source links.</p>
             </div>
           </div>
-          <p class="plugin-details" data-i18n="duckDuckGoDetails">When enabled, the assistant can decide when web research will help. Search terms are sent to DuckDuckGo. This plugin is bundled with Personal AI and has no paid API or external package dependencies.</p>
+          <p class="plugin-details" data-i18n="duckDuckGoDetails">When enabled, the assistant can decide when web research will help. Search terms are sent to DuckDuckGo. Requires Astral uv (which provides uvx); Personal AI starts and stops uvx duckduckgo-mcp-server with this setting. Disabling it leaves uv's shared package cache intact.</p>
           <ul class="plugin-features">
             <li data-i18n="duckDuckGoFeatureSearch">Search DuckDuckGo for current information.</li>
             <li data-i18n="duckDuckGoFeaturePages">Retrieve public result pages and extract readable text.</li>
@@ -125,7 +125,7 @@
           <label class="plugin-enable-row" for="duckDuckGoPluginToggle">
             <span>
               <strong data-i18n="enablePlugin">Enable plugin</strong>
-              <small id="duckDuckGoPluginHint" data-i18n="pluginNotInstalled">Not installed. Enabling installs the bundled plugin locally.</small>
+              <small id="duckDuckGoPluginHint" data-i18n="pluginNotInstalled">Not running. Enabling starts uvx duckduckgo-mcp-server; Astral uv must be installed first.</small>
             </span>
             <input id="duckDuckGoPluginToggle" type="checkbox" role="switch" aria-describedby="duckDuckGoPluginHint">
           </label>

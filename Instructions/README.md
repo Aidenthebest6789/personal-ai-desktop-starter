@@ -18,10 +18,10 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
 
    Review the second `git status --short` output before committing. `git add .` stages all non-ignored project changes.
 
-3. After the code commit is pushed, publish a version higher than the latest release and the version in `package.json`. The current version and latest release are `2.2.4`, so the next release command is:
+3. After the code commit is pushed, publish a version higher than the latest release and the version in `package.json`. The current version and latest release are `2.2.6`, so the next release command is:
 
    ```powershell
-   npm run release -- 2.2.5
+   npm run release -- 2.2.7
    ```
 
 The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates at launch by default and download available updates in the background; automatic checks can be disabled in **Settings → General**. Manual and automatic checks bypass cached GitHub release metadata. The **Relaunch after updating** option is on by default in **Settings → Appearance** and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
@@ -34,7 +34,7 @@ Before installation, the setup wizard displays `LEGAL.txt`, which contains the P
 
 The app keeps separate conversations in the sidebar and requests a short title after the first response. If Groq returns no usable title, Personal AI keeps a concise title derived from the first user message instead of displaying an error as the title. Older conversations with the previous empty-response placeholder are repaired on startup. Conversation messages and titles remain in local app storage; title generation sends the first message to Groq as an additional short request.
 
-The sidebar's **Plugins** page includes DuckDuckGo Search. It is bundled with Personal AI, installs locally when enabled, and requires a restart before the assistant can use it. The assistant can automatically search DuckDuckGo, retrieve public result pages, and cite source links. Search terms are sent to DuckDuckGo; no paid search key or separately downloaded runtime dependencies are required. Turning the plugin off removes its local module and configuration and immediately makes web search unavailable to chats.
+The sidebar's **Plugins** page includes DuckDuckGo Search. Enabling it starts `uvx duckduckgo-mcp-server` and installs the bundled assistant integration; the app detects when the process starts or exits. Install Astral uv first so `uvx` is available on `PATH`. The assistant can automatically search DuckDuckGo, retrieve public result pages, and cite source links. Search terms are sent to DuckDuckGo; no paid search key is required. Turning the plugin off stops the server and removes its local module and configuration. uv's shared package cache is retained.
 
 Settings tabs are ordered **General**, **AI Configuration**, **Appearance**, and **About Personal AI**. General contains Windows startup launch (off by default), language, automatic update checks (on by default), close confirmation (off by default), desktop and Start menu shortcut preferences, and hardware acceleration. The selected language applies to the app's primary interface and guides AI responses; English, Spanish, French, German, Portuguese, Japanese, Korean, and Chinese are available. Shortcut defaults reflect installer choices; changing them creates or removes the shortcuts and remembers the choices. Hardware acceleration is on by default. Turn it off to test software rendering if the UI stutters; restart the app for the change to take effect.
 

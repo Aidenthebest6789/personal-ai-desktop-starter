@@ -24,7 +24,8 @@ const CHANNELS = Object.freeze({
   },
   plugins: {
     duckDuckGoGet: "plugins:duckduckgo:get",
-    duckDuckGoSetEnabled: "plugins:duckduckgo:set-enabled"
+    duckDuckGoSetEnabled: "plugins:duckduckgo:set-enabled",
+    duckDuckGoStatus: "plugins:duckduckgo:status"
   },
   updates: {
     startupResult: "updates:startup-result",
@@ -92,6 +93,7 @@ const personalAI = {
   // ---- Plugins ------------------------------------------------------------
   getDuckDuckGoPlugin: () => invoke(CHANNELS.plugins.duckDuckGoGet),
   setDuckDuckGoPluginEnabled: enabled => invoke(CHANNELS.plugins.duckDuckGoSetEnabled, enabled),
+  onDuckDuckGoPluginStatus: callback => subscribe(CHANNELS.plugins.duckDuckGoStatus, callback),
 
   // ---- Updates ------------------------------------------------------------
   getStartupUpdateResult: () => invoke(CHANNELS.updates.startupResult),
