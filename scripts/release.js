@@ -45,6 +45,23 @@ function validatePackagedStorage() {
   }
 }
 
+function validatePackagedIcon() {
+  const sourcePath = path.join(root, "src", "assets", "personal-ai-app-icon.ico");
+  const packagedPath = path.join(root, "dist", "win-unpacked", "resources", "personal-ai-app-icon.ico");
+  const source = fs.readFileSync(sourcePath);
+  const packaged = fs.readFileSync(packagedPath);
+  if (!source.equals(packaged)) {
+    throw new Error("The packaged shortcut icon does not match src/assets/personal-ai-app-icon.ico.");
+  }
+
+  const installerScript = fs.readFileSync(path.join(root, "build", "installer.nsh"), "utf8");
+  const resourcePath = '$INSTDIR\\resources\\personal-ai-app-icon.ico';
+  const references = installerScript.split(resourcePath).length - 1;
+  if (references !== 2) {
+    throw new Error("The installer must set the bundled icon on both shortcuts.");
+  }
+}
+
 function formatReleaseNotes(version, subjects) {
   const changes = subjects
     .split(/\r?\n/)
@@ -89,6 +106,7 @@ function main() {
   run("npm", ["test"]);
   run("npm", ["run", "build"]);
   validatePackagedStorage();
+  validatePackagedIcon();
 
   const installer = "dist/Personal-AI-App-Setup.exe";
   const artifacts = [

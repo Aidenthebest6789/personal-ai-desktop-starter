@@ -25,6 +25,8 @@ The downloaded installer is always named `Personal-AI-App-Setup.exe`; the versio
 
 The assisted installer finish page lets users choose whether to launch Personal AI and create desktop and Start menu shortcuts. The uninstaller first offers an optional reason survey. Its Discord webhook is intentionally blank in `build/installer.nsh`; with no webhook configured, answers are not sent and uninstall continues normally. A Discord webhook URL is a secret and can be extracted from a public installer, so do not put a real webhook URL into a distributed build. Use a private server-side relay if you need to collect feedback safely.
 
+The Windows app, setup program, window, and shortcuts use `src/assets/personal-ai-app-icon.ico`. Keep the `extraResources` copy and `build/installer.nsh` shortcut icon path aligned so installed shortcuts do not fall back to a generic file icon.
+
 Before installation, the setup wizard displays `LEGAL.txt`, which contains the Privacy Policy and Terms of Service. The page starts with **I disagree** selected and blocks continuing until the document has been scrolled to the end and accepted. This is an installer gate; GitHub Releases does not provide a download-page consent gate.
 
 The app now keeps separate conversations in the sidebar and generates a short title after the first response. Conversation messages and titles remain in local app storage. Title generation sends the first message to Groq as an additional short request.

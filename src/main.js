@@ -80,7 +80,7 @@ async function setShortcut(location, enabled) {
   const written = shell.writeShortcutLink(shortcutPath, operation, {
     target: app.getPath("exe"),
     description: "Personal AI",
-    icon: app.getPath("exe"),
+    icon: getApplicationIconPath(),
     iconIndex: 0
   });
   if (!written) throw new Error(`Windows could not create shortcut ${shortcutPath}.`);
@@ -89,6 +89,24 @@ async function setShortcut(location, enabled) {
 async function applyShortcutPreferences(settings) {
   await setShortcut("desktop", settings.createDesktopShortcut);
   await setShortcut("startMenu", settings.createStartMenuShortcut);
+}
+
+async function refreshExistingShortcutIcons() {
+  if (!app.isPackaged || process.platform !== "win32") return;
+
+  const settings = await storage.readSettings();
+  const iconPath = getApplicationIconPath();
+  for (const [location, preference] of [
+    ["desktop", "createDesktopShortcut"],
+    ["startMenu", "createStartMenuShortcut"]
+  ]) {
+    const shortcutPath = getShortcutPath(location);
+    if (!settings[preference] || !fs.existsSync(shortcutPath)) continue;
+    const shortcut = shell.readShortcutLink(shortcutPath);
+    if (path.resolve(shortcut.icon || "") !== path.resolve(iconPath)) {
+      await setShortcut(location, true);
+    }
+  }
 }
 
 function getPersistablePreferences(settings) {
@@ -102,6 +120,12 @@ function getPersistablePreferences(settings) {
     createStartMenuShortcut: settings.createStartMenuShortcut,
     theme: settings.theme
   };
+}
+
+function getApplicationIconPath() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "personal-ai-app-icon.ico")
+    : path.join(__dirname, "assets", "personal-ai-app-icon.ico");
 }
 
 const storage = createStorage({
@@ -227,7 +251,7 @@ function createWindow() {
     minHeight: 600,
     show: false,
     backgroundColor: "#11131a",
-    icon: path.join(__dirname, "assets", "personal-ai-app-icon.ico"),
+    icon: getApplicationIconPath(),
     title: "Personal AI",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -412,6 +436,9 @@ app.whenReady().then(() => {
   );
 
   createWindow();
+  refreshExistingShortcutIcons().catch(error => {
+    console.error("Could not refresh Personal AI shortcut icons.", error);
+  });
   mainWindow.webContents.once("did-finish-load", () => {
     if (app.isPackaged) autoUpdater.checkForUpdates().catch(error => {
       sendUpdateStatus({ status: "error", message: error.message || "Update check failed." });

@@ -22,6 +22,12 @@
   "build": {
     "appId": "local.personalaidesktop",
     "productName": "Personal AI",
+    "extraResources": [
+      {
+        "from": "src/assets/personal-ai-app-icon.ico",
+        "to": "personal-ai-app-icon.ico"
+      }
+    ],
     "directories": {
       "output": "dist"
     },

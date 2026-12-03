@@ -74,7 +74,7 @@
 
     SendMessage $PersonalAiDesktopCheckbox ${BM_GETCHECK} 0 0 $PersonalAiDesktopState
     ${if} $PersonalAiDesktopState == ${BST_CHECKED}
-      CreateShortCut "$PersonalAiDesktopLink" "$INSTDIR\${PRODUCT_FILENAME}.exe" "" "$INSTDIR\${PRODUCT_FILENAME}.exe" 0 "" "" "${APP_DESCRIPTION}"
+      CreateShortCut "$PersonalAiDesktopLink" "$INSTDIR\${PRODUCT_FILENAME}.exe" "" "$INSTDIR\resources\personal-ai-app-icon.ico" 0 "" "" "${APP_DESCRIPTION}"
     ${else}
       Delete "$PersonalAiDesktopLink"
     ${endif}
@@ -89,7 +89,7 @@
       !ifdef MENU_FILENAME
         CreateDirectory "$SMPROGRAMS\${MENU_FILENAME}"
       !endif
-      CreateShortCut "$PersonalAiStartMenuLink" "$INSTDIR\${PRODUCT_FILENAME}.exe" "" "$INSTDIR\${PRODUCT_FILENAME}.exe" 0 "" "" "${APP_DESCRIPTION}"
+      CreateShortCut "$PersonalAiStartMenuLink" "$INSTDIR\${PRODUCT_FILENAME}.exe" "" "$INSTDIR\resources\personal-ai-app-icon.ico" 0 "" "" "${APP_DESCRIPTION}"
     ${else}
       Delete "$PersonalAiStartMenuLink"
       !ifdef MENU_FILENAME
