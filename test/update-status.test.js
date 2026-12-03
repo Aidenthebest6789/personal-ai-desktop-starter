@@ -45,5 +45,17 @@ test("release notes are returned as safe plain text for the What's new panel", (
     ]),
     "v1.0.5\nImproved settings saves.\n\nv1.0.4\nFixed update checks."
   );
-  assert.equal(formatReleaseNotes("<script>not html</script>"), "<script>not html</script>");
+});
+
+test("GitHub HTML release notes become readable text with links and bullets", () => {
+  assert.equal(
+    formatReleaseNotes(
+      '<p><strong>Full Changelog</strong>: <a class="commit-link" href="https://github.com/example/compare/v1.0.9...v1.0.10"><tt>v1.0.9...v1.0.10</tt></a></p>'
+    ),
+    "Full Changelog: v1.0.9...v1.0.10 (https://github.com/example/compare/v1.0.9...v1.0.10)"
+  );
+  assert.equal(
+    formatReleaseNotes("<ul><li>Branded &amp; polished</li><li>Updated &#10003;</li></ul>"),
+    "- Branded & polished\n- Updated ✓"
+  );
 });

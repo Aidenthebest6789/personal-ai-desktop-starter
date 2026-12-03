@@ -45,6 +45,18 @@ function validatePackagedStorage() {
   }
 }
 
+function formatReleaseNotes(version, subjects) {
+  const changes = subjects
+    .split(/\r?\n/)
+    .map(subject => subject.trim())
+    .filter(subject => subject && !/^Release v\d+\.\d+\.\d+$/.test(subject));
+  const bullets = changes.length
+    ? changes.map(subject => `- ${subject}`).join("\n")
+    : "- Maintenance and reliability improvements.";
+
+  return `## What's new in Personal AI ${version}\n\n${bullets}`;
+}
+
 function main() {
   const nextVersion = versionParts(version);
   const currentVersion = versionParts(packageJson.version);
@@ -58,6 +70,11 @@ function main() {
 
   const status = run("git", ["status", "--porcelain"], true);
   if (status) throw new Error("Commit or discard all existing changes before publishing a release.");
+  const previousTag = run("git", ["describe", "--tags", "--abbrev=0"], true);
+  const releaseNotes = formatReleaseNotes(
+    version,
+    run("git", ["log", `${previousTag}..HEAD`, "--format=%s"], true)
+  );
   const origin = run("git", ["remote", "get-url", "origin"], true);
   if (!origin.toLowerCase().includes(repository.toLowerCase())) {
     throw new Error(`The origin remote must point to https://github.com/${repository}.`);
@@ -109,7 +126,8 @@ function main() {
     ...artifacts,
     "--title",
     `Personal AI ${tag}`,
-    "--generate-notes",
+    "--notes",
+    releaseNotes,
     "--latest"
   ]);
   console.log(`Published ${tag}. Installed copies will find it on their next update check.`);
