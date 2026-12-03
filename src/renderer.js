@@ -576,9 +576,12 @@ function switchSettingsTab(tab) {
   if (tab === "privacySettingsTab") refreshStoredDataInfo();
 }
 
-function setUpdateBusy(busyState) {
+function setUpdateBusy(busyState, buttonText = "Checking…", disableCheck = busyState) {
   $("updateSpinner").classList.toggle("hidden", !busyState);
-  $("checkUpdates").disabled = busyState;
+  const checkButton = $("checkUpdates");
+  checkButton.disabled = disableCheck;
+  checkButton.textContent = busyState ? buttonText : "Check for updates";
+  checkButton.setAttribute("aria-busy", String(busyState));
 }
 
 function setUpdateProgress(percent) {
@@ -612,7 +615,7 @@ function showUpdateStatus(update) {
   }
 
   if (status === "checking") {
-    setUpdateBusy(true);
+    setUpdateBusy(true, "Checking…", false);
     $("updateProgress").classList.add("hidden");
     setUpdateAction(null, "");
     if (!updateCheckTimer) {
@@ -628,7 +631,7 @@ function showUpdateStatus(update) {
 
   clearUpdateCheckTimer();
   if (status === "downloading") {
-    setUpdateBusy(true);
+    setUpdateBusy(true, "Downloading…");
     $("updateProgress").classList.remove("hidden");
     setUpdateProgress(update.percent);
     setUpdateAction(null, "");
@@ -636,7 +639,7 @@ function showUpdateStatus(update) {
   }
 
   if (status === "installing") {
-    setUpdateBusy(true);
+    setUpdateBusy(true, "Installing…");
     $("updateProgress").classList.remove("hidden");
     setUpdateProgress(100);
     setUpdateAction(null, "");

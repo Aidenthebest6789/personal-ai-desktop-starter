@@ -2,79 +2,115 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
   <title>Personal AI</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+
+  <!-- ====================================================================
+       App lock screen
+       ==================================================================== -->
   <div id="appLockScreen" class="app-lock-screen hidden">
-    <form id="appUnlockForm" class="app-lock-card">
-      <div class="welcome-mark">✦</div>
-      <h1 data-i18n="unlockTitle">Unlock Personal AI</h1>
+    <form id="appUnlockForm" class="app-lock-card" role="dialog" aria-modal="true" aria-labelledby="appUnlockTitle">
+      <div class="welcome-mark" aria-hidden="true">✦</div>
+      <h1 id="appUnlockTitle" data-i18n="unlockTitle">Unlock Personal AI</h1>
       <p data-i18n="unlockDescription">Enter your app PIN to continue.</p>
       <label for="appUnlockPin" data-i18n="appPin">App PIN</label>
-      <input id="appUnlockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="current-password" required>
+      <input id="appUnlockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="current-password" aria-describedby="appUnlockError" required>
       <p id="appUnlockError" class="field-help" role="status" aria-live="polite"></p>
       <button class="primary-button" type="submit" data-i18n="unlockButton">Unlock</button>
       <p class="lock-warning" data-i18n="lockRecoveryNote">There is no in-app PIN reset. If you forget it, you may need to remove local app data. This is a convenience lock, not a replacement for Windows account security.</p>
     </form>
   </div>
+
+  <!-- ====================================================================
+       App shell
+       ==================================================================== -->
   <div id="appShell" class="app-shell">
-    <aside class="sidebar">
-      <div class="brand"><div class="brand-icon">✦</div><div><b>Personal AI</b><small>Your private assistant</small></div></div>
-      <button id="newChat" class="new-chat">＋ <span data-i18n="newChat">New chat</span></button>
+
+    <!-- ---------------------------- Sidebar ---------------------------- -->
+    <aside class="sidebar" aria-label="Sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">✦</div>
+        <div><b>Personal AI</b><small>Your private assistant</small></div>
+      </div>
+
+      <button id="newChat" class="new-chat" type="button">＋ <span data-i18n="newChat">New chat</span></button>
+
       <div class="side-label" data-i18n="workspace">WORKSPACE</div>
       <button id="assistantNav" class="nav-item active" type="button" aria-current="page" aria-controls="chatView">◈ <span data-i18n="assistant">Assistant</span></button>
       <button id="pluginsNav" class="nav-item" type="button" aria-current="false" aria-controls="pluginsView">⌘ <span data-i18n="plugins">Plugins</span></button>
+
       <div class="side-label" data-i18n="recentChats">RECENT CHATS</div>
       <nav id="conversationList" class="conversation-list" aria-label="Recent conversations"></nav>
-      <div id="conversationContextMenu" class="conversation-context-menu hidden" role="menu" aria-label="Conversation actions">
+
+      <div id="conversationContextMenu" class="conversation-context-menu hidden" role="menu" aria-label="Conversation actions" aria-orientation="vertical">
         <button class="conversation-context-action" type="button" role="menuitem" data-conversation-action="rename">Rename</button>
         <div class="conversation-context-separator" role="separator"></div>
         <button class="conversation-context-action danger" type="button" role="menuitem" data-conversation-action="delete">Delete</button>
       </div>
+
       <div class="sidebar-bottom">
-        <div class="connection"><span class="dot"></span><span id="connectionText">Checking settings…</span></div>
-        <button id="openSettings" class="settings-button">⚙ <span data-i18n="settings">Settings</span></button>
+        <div class="connection"><span class="dot" aria-hidden="true"></span><span id="connectionText" role="status" aria-live="polite">Checking settings…</span></div>
+        <button id="openSettings" class="settings-button" type="button" aria-haspopup="dialog" aria-controls="settingsModal">⚙ <span data-i18n="settings">Settings</span></button>
       </div>
     </aside>
+
+    <!-- ------------------------------ Main ----------------------------- -->
     <main class="main">
-      <header class="topbar"><div><span id="mainViewEyebrow" class="eyebrow" data-i18n="personalWorkspace">PERSONAL WORKSPACE</span><h1 id="mainViewTitle" data-i18n="assistant">Assistant</h1></div><div id="modelPill" class="model-pill"><span class="dot"></span><span id="modelName">Nemotron</span></div></header>
+      <header class="topbar">
+        <div>
+          <span id="mainViewEyebrow" class="eyebrow" data-i18n="personalWorkspace">PERSONAL WORKSPACE</span>
+          <h1 id="mainViewTitle" data-i18n="assistant">Assistant</h1>
+        </div>
+        <div id="modelPill" class="model-pill" title="Current model"><span class="dot" aria-hidden="true"></span><span id="modelName">Nemotron</span></div>
+      </header>
+
+      <!-- Chat view -->
       <div id="chatView" class="main-view">
-        <section id="messages" class="messages">
+        <section id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
           <div id="welcome" class="welcome">
-            <div class="welcome-mark">✦</div>
+            <div class="welcome-mark" aria-hidden="true">✦</div>
             <h2 data-i18n="welcomeTitle">What can I help you with?</h2>
             <p data-i18n="welcomeDescription">Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p>
             <div class="suggestions">
-              <button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b data-i18n="planProject">Plan a project</b><small data-i18n="planProjectDescription">Turn an idea into a plan</small></span></button>
-              <button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b data-i18n="learnSomething">Learn something</b><small data-i18n="learnSomethingDescription">Get a clear explanation</small></span></button>
-              <button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b data-i18n="debugCode">Debug code</b><small data-i18n="debugCodeDescription">Work through a coding issue</small></span></button>
-              <button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b data-i18n="brainstormIdeas">Brainstorm ideas</b><small data-i18n="brainstormIdeasDescription">Explore possibilities</small></span></button>
+              <button class="suggestion" type="button" data-prompt="Help me plan a new software project.">⌘ <span><b data-i18n="planProject">Plan a project</b><small data-i18n="planProjectDescription">Turn an idea into a plan</small></span></button>
+              <button class="suggestion" type="button" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b data-i18n="learnSomething">Learn something</b><small data-i18n="learnSomethingDescription">Get a clear explanation</small></span></button>
+              <button class="suggestion" type="button" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b data-i18n="debugCode">Debug code</b><small data-i18n="debugCodeDescription">Work through a coding issue</small></span></button>
+              <button class="suggestion" type="button" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b data-i18n="brainstormIdeas">Brainstorm ideas</b><small data-i18n="brainstormIdeasDescription">Explore possibilities</small></span></button>
             </div>
           </div>
         </section>
+
         <div class="composer-wrap">
           <form id="chatForm" class="composer">
-            <textarea id="prompt" rows="1" placeholder="Message Personal AI…" data-i18n-placeholder="messagePlaceholder" autocomplete="off"></textarea>
-            <div class="composer-footer"><span data-i18n="aiMistakes">AI can make mistakes. Check important information.</span><button id="sendButton" type="submit" aria-label="Send">↑</button></div>
+            <textarea id="prompt" rows="1" placeholder="Message Personal AI…" data-i18n-placeholder="messagePlaceholder" aria-label="Message Personal AI" aria-describedby="composerHint" autocomplete="off" spellcheck="true"></textarea>
+            <div class="composer-footer">
+              <span data-i18n="aiMistakes">AI can make mistakes. Check important information.</span>
+              <button id="sendButton" type="submit" aria-label="Send" title="Send">↑</button>
+            </div>
           </form>
-          <div class="composer-hint" data-i18n="composerHint">Enter to send · Shift + Enter for a new line</div>
+          <div id="composerHint" class="composer-hint" data-i18n="composerHint">Enter to send · Shift + Enter for a new line</div>
         </div>
       </div>
+
+      <!-- Plugins view -->
       <section id="pluginsView" class="plugins-view" hidden aria-labelledby="pluginsPageTitle">
         <div class="plugins-intro">
           <span class="eyebrow" data-i18n="pluginMarketplace">PLUGIN MARKETPLACE</span>
           <h2 id="pluginsPageTitle" data-i18n="plugins">Plugins</h2>
           <p data-i18n="pluginsDescription">Extend Personal AI with features the assistant can use automatically.</p>
         </div>
-        <article class="plugin-card">
+
+        <article class="plugin-card" aria-labelledby="duckDuckGoPluginTitle">
           <div class="plugin-card-heading">
             <div class="plugin-icon" aria-hidden="true">⌕</div>
             <div class="plugin-card-title">
               <div class="plugin-title-row">
-                <h3 data-i18n="duckDuckGoPlugin">DuckDuckGo Search</h3>
+                <h3 id="duckDuckGoPluginTitle" data-i18n="duckDuckGoPlugin">DuckDuckGo Search</h3>
                 <span id="duckDuckGoInstallBadge" class="plugin-status-badge">Checking…</span>
               </div>
               <p data-i18n="duckDuckGoDescription">Search the web, retrieve pages, extract useful information, and give the assistant source links.</p>
@@ -91,7 +127,7 @@
               <strong data-i18n="enablePlugin">Enable plugin</strong>
               <small id="duckDuckGoPluginHint" data-i18n="pluginNotInstalled">Not installed. Enabling installs the bundled plugin locally.</small>
             </span>
-            <input id="duckDuckGoPluginToggle" type="checkbox" role="switch">
+            <input id="duckDuckGoPluginToggle" type="checkbox" role="switch" aria-describedby="duckDuckGoPluginHint">
           </label>
           <p id="duckDuckGoPluginStatus" class="plugin-status-message" role="status" aria-live="polite" data-i18n="pluginStatusChecking">Checking plugin status…</p>
         </article>
@@ -99,20 +135,27 @@
     </main>
   </div>
 
-  <aside id="appNotification" class="app-notification hidden" role="status" aria-live="polite">
+  <!-- ====================================================================
+       Notification toast
+       ==================================================================== -->
+  <aside id="appNotification" class="app-notification hidden" role="status" aria-live="polite" aria-atomic="true">
     <div>
       <strong id="appNotificationTitle"></strong>
       <p id="appNotificationMessage"></p>
     </div>
-    <button id="dismissAppNotification" class="icon-button" type="button" aria-label="Dismiss notification">×</button>
+    <button id="dismissAppNotification" class="icon-button" type="button" aria-label="Dismiss notification" title="Dismiss">×</button>
   </aside>
 
+  <!-- ====================================================================
+       Settings dialog
+       ==================================================================== -->
   <div id="settingsModal" class="modal hidden">
     <div class="modal-card settings-window" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
       <div class="modal-head">
         <div><span class="eyebrow">PERSONAL AI</span><h2 id="settingsTitle" data-i18n="settings">Settings</h2></div>
-        <button id="closeSettings" class="icon-button" type="button" aria-label="Close settings">×</button>
+        <button id="closeSettings" class="icon-button" type="button" aria-label="Close settings" title="Close">×</button>
       </div>
+
       <div class="settings-layout">
         <nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
           <button id="generalSettingsTab" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="generalSettingsPanel" data-i18n="general">General</button>
@@ -121,11 +164,15 @@
           <button id="privacySettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="privacySettingsPanel" tabindex="-1" data-i18n="privacySecurity">Privacy &amp; security</button>
           <button id="aboutSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aboutSettingsPanel" tabindex="-1" data-i18n="about">About Personal AI</button>
         </nav>
+
         <div class="settings-content">
-          <section id="generalSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="generalSettingsTab">
+
+          <!-- ---------------------------- General ---------------------------- -->
+          <section id="generalSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="generalSettingsTab" tabindex="0">
             <span class="eyebrow">APP PREFERENCES</span>
             <h3 data-i18n="general">General</h3>
             <p class="modal-description" data-i18n="generalDescription">Choose how Personal AI starts and behaves on this PC.</p>
+
             <div class="preference-card">
               <div>
                 <label for="launchOnStartup" data-i18n="launchOnStartup">Launch on startup</label>
@@ -133,6 +180,7 @@
               </div>
               <input id="launchOnStartup" type="checkbox" role="switch">
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="language" data-i18n="language">Language</label>
@@ -149,6 +197,7 @@
                 <option value="zh">中文</option>
               </select>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="autoCheckForUpdates" data-i18n="autoUpdates">Check for updates automatically</label>
@@ -156,6 +205,7 @@
               </div>
               <input id="autoCheckForUpdates" type="checkbox" role="switch" checked>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="confirmBeforeClosing" data-i18n="confirmClosing">Confirm before closing</label>
@@ -163,6 +213,7 @@
               </div>
               <input id="confirmBeforeClosing" type="checkbox" role="switch">
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="createDesktopShortcut" data-i18n="desktopShortcut">Create a desktop shortcut</label>
@@ -170,6 +221,7 @@
               </div>
               <input id="createDesktopShortcut" type="checkbox" role="switch" checked>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="createStartMenuShortcut" data-i18n="startMenuShortcut">Create a Start menu shortcut</label>
@@ -177,25 +229,29 @@
               </div>
               <input id="createStartMenuShortcut" type="checkbox" role="switch" checked>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="useHardwareAcceleration" data-i18n="hardwareAcceleration">Use hardware acceleration</label>
                 <p data-i18n="hardwareAccelerationDescription">Turn off to test software rendering if the interface stutters; restart required.</p>
-                <p id="graphicsRestartNotice" class="restart-notice" hidden data-i18n="graphicsRestart">Restart Personal AI to apply this graphics setting.</p>
+                <p id="graphicsRestartNotice" class="restart-notice" role="status" hidden data-i18n="graphicsRestart">Restart Personal AI to apply this graphics setting.</p>
               </div>
               <input id="useHardwareAcceleration" type="checkbox" role="switch" checked>
             </div>
           </section>
 
-          <section id="aiConfigurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aiConfigurationSettingsTab" hidden>
+          <!-- ------------------------- AI Configuration ---------------------- -->
+          <section id="aiConfigurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aiConfigurationSettingsTab" tabindex="0" hidden>
             <span class="eyebrow">CONNECTION</span>
             <h3 data-i18n="aiConfiguration">AI Configuration</h3>
             <p class="modal-description" data-i18n="aiConfigurationDescription">Connect Groq and personalize how the AI responds. Your API key is encrypted on this PC.</p>
+
             <label for="apiKey" data-i18n="groqApiKey">Groq API key</label>
-            <input id="apiKey" type="password" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password">
-            <div id="keyStatus" class="field-help">No API key saved yet.</div>
+            <input id="apiKey" type="password" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password" autocapitalize="off" spellcheck="false" aria-describedby="keyStatus">
+            <div id="keyStatus" class="field-help" role="status" aria-live="polite">No API key saved yet.</div>
+
             <label for="modelInput" data-i18n="groqModel">Groq model</label>
-            <select id="modelInput">
+            <select id="modelInput" aria-describedby="previewModelsNote">
               <option value="openai/gpt-oss-120b">GPT OSS 120B</option>
               <option value="openai/gpt-oss-20b">GPT OSS 20B</option>
               <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
@@ -203,7 +259,8 @@
               <option value="qwen/qwen3.8-27b">Qwen 3.8 27B (preview)</option>
               <option value="minimaxai/minimax-m2.7">MiniMax M2.7 (preview)</option>
             </select>
-            <div class="field-help" data-i18n="previewModels">Preview models may require access through your Groq account.</div>
+            <div id="previewModelsNote" class="field-help" data-i18n="previewModels">Preview models may require access through your Groq account.</div>
+
             <div class="preference-card">
               <div>
                 <label for="responseLength" data-i18n="responseLength">Default response length</label>
@@ -215,6 +272,7 @@
                 <option value="detailed" data-i18n="detailed">Detailed</option>
               </select>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="responsePersonality" data-i18n="responsePersonality">Response personality</label>
@@ -229,6 +287,7 @@
             </div>
             <label id="customPersonalityLabel" for="customPersonality" hidden data-i18n="customPersonality">Custom personality instructions</label>
             <textarea id="customPersonality" rows="3" maxlength="500" placeholder="Describe the tone you prefer…" data-i18n-placeholder="customPersonalityPlaceholder" hidden></textarea>
+
             <div class="preference-card">
               <div>
                 <label for="aiMemoryEnabled" data-i18n="enableMemory">Enable AI memory</label>
@@ -237,16 +296,18 @@
               <input id="aiMemoryEnabled" type="checkbox" role="switch">
             </div>
             <label for="aiMemory" data-i18n="savedMemory">Saved AI memory</label>
-            <textarea id="aiMemory" rows="4" maxlength="2000" placeholder="Your saved memory will appear here. You can review, edit, or clear it at any time." data-i18n-placeholder="memoryPlaceholder"></textarea>
-            <div class="field-help" data-i18n="memoryPrivacy">AI memory is optional. Do not store passwords, API keys, contact details, or other sensitive information.</div>
+            <textarea id="aiMemory" rows="4" maxlength="2000" placeholder="Your saved memory will appear here. You can review, edit, or clear it at any time." data-i18n-placeholder="memoryPlaceholder" aria-describedby="aiMemoryPrivacy"></textarea>
+            <div id="aiMemoryPrivacy" class="field-help" data-i18n="memoryPrivacy">AI memory is optional. Do not store passwords, API keys, contact details, or other sensitive information.</div>
             <button id="clearAiMemory" class="secondary-button" type="button" data-i18n="clearMemory">Clear saved memory</button>
             <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
           </section>
 
-          <section id="appearanceSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="appearanceSettingsTab" hidden>
+          <!-- ----------------------------- Appearance ------------------------ -->
+          <section id="appearanceSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="appearanceSettingsTab" tabindex="0" hidden>
             <span class="eyebrow">PREFERENCES</span>
             <h3 data-i18n="appearanceTab">Appearance</h3>
             <p class="modal-description" data-i18n="configurationDescription">Customize how Personal AI looks and behaves on this PC.</p>
+
             <div class="preference-card theme-preference">
               <div>
                 <label for="themeMode" data-i18n="theme">Theme</label>
@@ -258,6 +319,7 @@
                 <option value="light" data-i18n="light">Light</option>
               </select>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="accentColor" data-i18n="accentColor">Accent color</label>
@@ -270,6 +332,7 @@
                 <option value="green" data-i18n="green">Green</option>
               </select>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="compactInterface" data-i18n="compactInterface">Compact interface</label>
@@ -277,6 +340,7 @@
               </div>
               <input id="compactInterface" type="checkbox" role="switch">
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="animationsEnabled" data-i18n="animations">Animations</label>
@@ -284,6 +348,7 @@
               </div>
               <input id="animationsEnabled" type="checkbox" role="switch" checked>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="reduceMotion" data-i18n="reduceMotion">Reduce motion</label>
@@ -291,6 +356,7 @@
               </div>
               <input id="reduceMotion" type="checkbox" role="switch">
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="familyFriendlyMode" data-i18n="familyFriendly">Family-friendly mode</label>
@@ -298,6 +364,7 @@
               </div>
               <input id="familyFriendlyMode" type="checkbox" role="switch" checked>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="autoRelaunchAfterUpdate" data-i18n="relaunchAfterUpdate">Relaunch after updating</label>
@@ -307,10 +374,12 @@
             </div>
           </section>
 
-          <section id="privacySettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="privacySettingsTab" hidden>
+          <!-- --------------------------- Privacy & security ------------------ -->
+          <section id="privacySettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="privacySettingsTab" tabindex="0" hidden>
             <span class="eyebrow">LOCAL DATA</span>
             <h3 data-i18n="privacySecurity">Privacy &amp; security</h3>
             <p class="modal-description" data-i18n="privacyDescription">Control how conversations and local app data are stored on this PC.</p>
+
             <div class="preference-card">
               <div>
                 <label for="saveChatHistory" data-i18n="saveChatHistory">Save chat history</label>
@@ -318,6 +387,7 @@
               </div>
               <input id="saveChatHistory" type="checkbox" role="switch" checked>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="historyRetention" data-i18n="historyRetention">Automatically delete chat history</label>
@@ -331,6 +401,7 @@
                 <option value="365" data-i18n="days365">1 year</option>
               </select>
             </div>
+
             <div class="preference-card">
               <div>
                 <strong data-i18n="clearAllHistory">Clear all chat history</strong>
@@ -338,6 +409,7 @@
               </div>
               <button id="clearAllHistory" class="secondary-button" type="button" data-i18n="clearButton">Clear history</button>
             </div>
+
             <div class="preference-card">
               <div>
                 <label for="allowDiagnosticData" data-i18n="diagnosticData">Allow diagnostic data</label>
@@ -346,6 +418,7 @@
               <input id="allowDiagnosticData" type="checkbox" role="switch" disabled aria-describedby="diagnosticDataNote">
             </div>
             <p id="diagnosticDataNote" class="field-help" data-i18n="diagnosticDataUnavailable">External diagnostic sharing is not configured. Personal AI currently sends no crash or performance telemetry.</p>
+
             <div class="preference-card">
               <div>
                 <label for="appLockEnabled" data-i18n="appLock">App lock</label>
@@ -354,8 +427,9 @@
               <input id="appLockEnabled" type="checkbox" role="switch">
             </div>
             <label for="appLockPin" data-i18n="setAppPin">Set or change app PIN</label>
-            <input id="appLockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" placeholder="4–6 numbers; leave blank to keep the current PIN" data-i18n-placeholder="appLockPlaceholder">
-            <div class="field-help" data-i18n="appLockNote">Forgotten PINs cannot be reset in the app. You may need to remove local app data. This is a convenience lock, not Windows account security.</div>
+            <input id="appLockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" placeholder="4–6 numbers; leave blank to keep the current PIN" data-i18n-placeholder="appLockPlaceholder" aria-describedby="appLockNote">
+            <div id="appLockNote" class="field-help" data-i18n="appLockNote">Forgotten PINs cannot be reset in the app. You may need to remove local app data. This is a convenience lock, not Windows account security.</div>
+
             <div class="preference-card">
               <div>
                 <label for="confirmDestructiveActions" data-i18n="confirmDestructive">Confirm destructive actions</label>
@@ -363,10 +437,11 @@
               </div>
               <input id="confirmDestructiveActions" type="checkbox" role="switch" checked>
             </div>
+
             <div class="stored-data-card">
               <div>
                 <strong data-i18n="manageStoredData">Manage stored data</strong>
-                <p id="storedDataSummary" class="field-help" data-i18n="storedDataLoading">Loading local storage information…</p>
+                <p id="storedDataSummary" class="field-help" role="status" aria-live="polite" data-i18n="storedDataLoading">Loading local storage information…</p>
                 <code id="storedDataPath"></code>
               </div>
               <div class="stored-data-actions">
@@ -376,13 +451,16 @@
             </div>
           </section>
 
-          <section id="aboutSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aboutSettingsTab" hidden>
+          <!-- -------------------------------- About -------------------------- -->
+          <section id="aboutSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aboutSettingsTab" tabindex="0" hidden>
             <span class="eyebrow">APP INFORMATION</span>
             <h3>About Personal AI</h3>
+
             <div class="version-card">
               <div><span class="field-help">Installed version</span><strong id="currentVersion">Checking…</strong></div>
               <div><span class="field-help">Latest version</span><strong id="latestVersion">Not checked</strong></div>
             </div>
+
             <div class="update-card">
               <div class="update-heading">
                 <div class="update-spinner hidden" id="updateSpinner" aria-hidden="true"></div>
@@ -396,9 +474,10 @@
               </div>
               <div id="releaseNotesPanel" class="release-notes hidden">
                 <h4>What’s new in this release</h4>
-                <pre id="releaseNotesText"></pre>
+                <pre id="releaseNotesText" tabindex="0"></pre>
               </div>
             </div>
+
             <div class="about-copy">
               <strong>Personal AI for your PC</strong>
               <p>Settings and chat history are stored on this PC. Chat requests and your API key are sent to Groq to provide AI responses. Updates are delivered from GitHub Releases.</p>
@@ -406,6 +485,7 @@
           </section>
         </div>
       </div>
+
       <div id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></div>
       <div id="saveSettingsBar" class="settings-save-bar hidden">
         <div><strong data-i18n="unsavedChanges">Unsaved changes</strong><span id="settingsStatus" class="field-help">Save to keep your settings on this PC.</span></div>
@@ -413,15 +493,19 @@
       </div>
     </div>
   </div>
+
+  <!-- ====================================================================
+       Rename conversation dialog
+       ==================================================================== -->
   <div id="renameConversationModal" class="modal hidden">
     <form id="renameConversationForm" class="modal-card conversation-rename-card" role="dialog" aria-modal="true" aria-labelledby="renameConversationTitle">
       <div class="modal-head">
         <div><span class="eyebrow">CONVERSATION</span><h2 id="renameConversationTitle">Rename chat</h2></div>
-        <button id="closeRenameConversation" class="icon-button" type="button" aria-label="Close rename dialog">×</button>
+        <button id="closeRenameConversation" class="icon-button" type="button" aria-label="Close rename dialog" title="Close">×</button>
       </div>
       <p class="modal-description">Choose a clear name so it is easy to find later.</p>
       <label for="renameConversationInput">Conversation name</label>
-      <input id="renameConversationInput" type="text" maxlength="60" autocomplete="off" aria-describedby="renameConversationError">
+      <input id="renameConversationInput" type="text" maxlength="60" autocomplete="off" spellcheck="false" aria-describedby="renameConversationError">
       <p id="renameConversationError" class="field-help" role="status" aria-live="polite"></p>
       <div class="modal-actions">
         <button id="cancelRenameConversation" class="secondary-button" type="button">Cancel</button>
@@ -429,6 +513,10 @@
       </div>
     </form>
   </div>
+
+  <!-- ====================================================================
+       Scripts
+       ==================================================================== -->
   <script src="locales.js"></script>
   <script src="renderer.js"></script>
 </body>

@@ -18,10 +18,10 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
 
    Review the second `git status --short` output before committing. `git add .` stages all non-ignored project changes.
 
-3. After the code commit is pushed, publish a version higher than the latest release and the version in `package.json`. The current version is `2.2.3`, so the next release command is:
+3. After the code commit is pushed, publish a version higher than the latest release and the version in `package.json`. The current version and latest release are `2.2.4`, so the next release command is:
 
    ```powershell
-   npm run release -- 2.2.4
+   npm run release -- 2.2.5
    ```
 
 The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates at launch by default and download available updates in the background; automatic checks can be disabled in **Settings → General**. Manual and automatic checks bypass cached GitHub release metadata. The **Relaunch after updating** option is on by default in **Settings → Appearance** and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
@@ -42,7 +42,7 @@ AI Configuration replaces the old AI Assistance tab. It holds the encrypted Groq
 
 Configuration retains **Appearance** (dark by default or light), **Family-friendly mode**, and **Relaunch after updating**. Family-friendly mode sends a trusted, family-friendly instruction with each chat and does not accept system instructions from the renderer. This is a best-effort model instruction, not a guaranteed content filter; supervise children using AI.
 
-For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`2.1.5`, `2.2.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
+For each later release, use a version higher than both the latest GitHub release and the version in `package.json`. Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script updates the package version, runs tests and the Windows build, creates and pushes the version tag, and uploads all update files. It requires a clean working tree and GitHub CLI authentication (`gh auth login` once), so commit and push code changes first.
 
 ## Update the installed app
 

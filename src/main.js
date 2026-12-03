@@ -79,6 +79,7 @@ let confirmingWindowClose = false;
 let availableUpdateVersion = null;
 let downloadedUpdateVersion = null;
 let installingUpdate = false;
+let updateCheckPromise = null;
 
 // App lock
 let appLockRequired = false;
@@ -781,7 +782,7 @@ function registerUpdateIpc() {
       return { status: "development", message: "Update checks are available in the installed app." };
     }
     try {
-      autoUpdater.checkForUpdates().catch(error => {
+      runUpdateCheck().catch(error => {
         const result = {
           status: "error",
           version: availableUpdateVersion,
@@ -833,6 +834,17 @@ function registerUpdateIpc() {
     }
     return true;
   });
+}
+
+async function runUpdateCheck() {
+  if (!updateCheckPromise) {
+    updateCheckPromise = autoUpdater.checkForUpdates();
+  }
+  try {
+    return await updateCheckPromise;
+  } finally {
+    updateCheckPromise = null;
+  }
 }
 
 // ---- Settings ------------------------------------------------------------
@@ -1094,7 +1106,7 @@ function checkForUpdatesOnStartup() {
     try {
       const settings = await storage.readSettings();
       if (!settings.autoCheckForUpdates) return;
-      await autoUpdater.checkForUpdates();
+      await runUpdateCheck();
     } catch (error) {
       sendUpdateStatus({ status: "error", message: error.message || "Update check failed." });
     }
