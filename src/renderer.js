@@ -257,7 +257,12 @@ function hasUnsavedSettings() {
     Boolean($("apiKey").value.trim()) ||
     $("autoRelaunchAfterUpdate").checked !== savedSettings.autoRelaunchAfterUpdate ||
     $("familyFriendlyMode").checked !== savedSettings.familyFriendlyMode ||
-    $("useHardwareAcceleration").checked !== savedSettings.useHardwareAcceleration;
+    $("useHardwareAcceleration").checked !== savedSettings.useHardwareAcceleration ||
+    $("themeMode").value !== savedSettings.theme;
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
 }
 
 function updateSaveBar() {
@@ -271,8 +276,10 @@ async function refreshSettings() {
     hasApiKey: settings.hasApiKey,
     autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
     familyFriendlyMode: settings.familyFriendlyMode,
-    useHardwareAcceleration: settings.useHardwareAcceleration
+    useHardwareAcceleration: settings.useHardwareAcceleration,
+    theme: settings.theme
   };
+  applyTheme(settings.theme);
   $("modelName").textContent = settings.model.split("/").pop();
   $("connectionText").textContent = settings.hasApiKey ? "AI assistance configured" : "API key needed";
   $("connectionText").previousElementSibling.classList.toggle("ok", settings.hasApiKey);
@@ -283,6 +290,7 @@ async function refreshSettings() {
   $("autoRelaunchAfterUpdate").checked = settings.autoRelaunchAfterUpdate;
   $("familyFriendlyMode").checked = settings.familyFriendlyMode;
   $("useHardwareAcceleration").checked = settings.useHardwareAcceleration;
+  $("themeMode").value = settings.theme;
   $("graphicsRestartNotice").hidden = !settings.hardwareAccelerationRestartRequired;
   $("apiKey").value = "";
   $("settingsFeedback").textContent = "";
@@ -290,15 +298,18 @@ async function refreshSettings() {
 }
 
 function switchSettingsTab(tab) {
-  const aiActive = tab === "aiSettingsTab";
-  $("aiSettingsTab").classList.toggle("active", aiActive);
-  $("aiSettingsTab").setAttribute("aria-selected", String(aiActive));
-  $("aiSettingsTab").tabIndex = aiActive ? 0 : -1;
-  $("aiSettingsPanel").hidden = !aiActive;
-  $("aboutSettingsTab").classList.toggle("active", !aiActive);
-  $("aboutSettingsTab").setAttribute("aria-selected", String(!aiActive));
-  $("aboutSettingsTab").tabIndex = aiActive ? -1 : 0;
-  $("aboutSettingsPanel").hidden = aiActive;
+  const tabs = [
+    ["aiSettingsTab", "aiSettingsPanel"],
+    ["configurationSettingsTab", "configurationSettingsPanel"],
+    ["aboutSettingsTab", "aboutSettingsPanel"]
+  ];
+  tabs.forEach(([tabId, panelId]) => {
+    const active = tabId === tab;
+    $(tabId).classList.toggle("active", active);
+    $(tabId).setAttribute("aria-selected", String(active));
+    $(tabId).tabIndex = active ? 0 : -1;
+    $(panelId).hidden = !active;
+  });
 }
 
 function setUpdateBusy(busyState) {
@@ -462,7 +473,8 @@ async function send(text) {
 }
 
 function closeSettings() {
-  if (hasUnsavedSettings() && !window.confirm("Discard your unsaved AI settings?")) return;
+  if (hasUnsavedSettings() && !window.confirm("Discard your unsaved settings?")) return;
+  applyTheme(savedSettings?.theme || "dark");
   $("settingsModal").classList.add("hidden");
   $("apiKey").value = "";
 }
@@ -617,12 +629,27 @@ document.addEventListener("keydown", event => {
   if (!$("settingsModal").classList.contains("hidden")) closeSettings();
 });
 $("aiSettingsTab").addEventListener("click", () => switchSettingsTab("aiSettingsTab"));
+$("configurationSettingsTab").addEventListener("click", () => switchSettingsTab("configurationSettingsTab"));
 $("aboutSettingsTab").addEventListener("click", () => switchSettingsTab("aboutSettingsTab"));
+document.querySelectorAll(".settings-tab").forEach((tab, index, tabs) => {
+  tab.addEventListener("keydown", event => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const offset = event.key === "ArrowDown" ? 1 : -1;
+    const next = tabs[(index + offset + tabs.length) % tabs.length];
+    next.focus();
+    switchSettingsTab(next.id);
+  });
+});
 $("modelInput").addEventListener("input", updateSaveBar);
 $("apiKey").addEventListener("input", updateSaveBar);
 $("autoRelaunchAfterUpdate").addEventListener("change", updateSaveBar);
 $("familyFriendlyMode").addEventListener("change", updateSaveBar);
 $("useHardwareAcceleration").addEventListener("change", updateSaveBar);
+$("themeMode").addEventListener("change", () => {
+  applyTheme($("themeMode").value);
+  updateSaveBar();
+});
 $("saveSettings").addEventListener("click", async () => {
   const button = $("saveSettings");
   button.disabled = true;
@@ -633,7 +660,8 @@ $("saveSettings").addEventListener("click", async () => {
       model: $("modelInput").value,
       autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked,
       familyFriendlyMode: $("familyFriendlyMode").checked,
-      useHardwareAcceleration: $("useHardwareAcceleration").checked
+      useHardwareAcceleration: $("useHardwareAcceleration").checked,
+      theme: $("themeMode").value
     });
     await refreshSettings();
     $("settingsFeedback").textContent = "Settings saved securely on this PC.";

@@ -48,7 +48,8 @@ test("settings and encrypted API key survive a new storage instance", async t =>
     baseUrl: "https://api.groq.com/openai/v1",
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
-    useHardwareAcceleration: true
+    useHardwareAcceleration: true,
+    theme: "dark"
   });
 });
 
@@ -63,7 +64,8 @@ test("blank key preserves the existing encrypted key while updating the model", 
     baseUrl: "https://api.groq.com/openai/v1",
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
-    useHardwareAcceleration: true
+    useHardwareAcceleration: true,
+    theme: "dark"
   });
 });
 
@@ -79,7 +81,8 @@ test("overlapping settings saves preserve a newly saved key", async t => {
     baseUrl: "https://api.groq.com/openai/v1",
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
-    useHardwareAcceleration: true
+    useHardwareAcceleration: true,
+    theme: "dark"
   });
 });
 
@@ -136,6 +139,22 @@ test("safety and graphics preferences default on and persist when changed", asyn
   const settings = await storage.readSettings();
   assert.equal(settings.familyFriendlyMode, false);
   assert.equal(settings.useHardwareAcceleration, false);
+});
+
+test("theme defaults to dark and persists light mode", async t => {
+  const { storage } = createTestStorage(t);
+  assert.equal((await storage.readSettings()).theme, "dark");
+  await storage.saveSettings({ apiKey: "", theme: "light" });
+  await storage.saveSettings({ apiKey: "", model: "vendor/model" });
+  assert.equal((await storage.readSettings()).theme, "light");
+});
+
+test("invalid saved theme fails instead of silently choosing a theme", async t => {
+  const { storage, directory } = createTestStorage(t);
+  const settingsFile = path.join(directory, "settings.json");
+  fs.writeFileSync(settingsFile, JSON.stringify({ theme: "system" }), "utf8");
+  await assert.rejects(storage.readSettings(), /color theme setting has an invalid format/);
+  await assert.rejects(storage.saveSettings({ theme: "system" }), /must be dark or light/);
 });
 
 test("update relaunch setting rejects invalid values without writing", async t => {

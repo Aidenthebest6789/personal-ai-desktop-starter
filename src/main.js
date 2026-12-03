@@ -238,6 +238,7 @@ app.whenReady().then(() => {
       autoRelaunchAfterUpdate: s.autoRelaunchAfterUpdate,
       familyFriendlyMode: s.familyFriendlyMode,
       useHardwareAcceleration: s.useHardwareAcceleration,
+      theme: s.theme,
       hardwareAccelerationRestartRequired: s.useHardwareAcceleration !== hardwareAccelerationAtStartup,
       provider: "Groq"
     };

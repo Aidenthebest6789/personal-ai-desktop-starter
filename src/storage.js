@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const BASE_URL = "https://api.groq.com/openai/v1";
+const THEME_MODES = new Set(["dark", "light"]);
 const pendingWrites = new Map();
 const BOOLEAN_PREFERENCE_LABELS = {
   autoRelaunchAfterUpdate: "update relaunch",
@@ -100,6 +101,10 @@ function createStorage({ userDataPath, safeStorage }) {
     const autoRelaunchAfterUpdate = readBooleanPreference(raw, "autoRelaunchAfterUpdate");
     const familyFriendlyMode = readBooleanPreference(raw, "familyFriendlyMode");
     const useHardwareAcceleration = readBooleanPreference(raw, "useHardwareAcceleration");
+    const theme = raw.theme === undefined ? "dark" : raw.theme;
+    if (typeof theme !== "string" || !THEME_MODES.has(theme)) {
+      throw new Error("The saved color theme setting has an invalid format.");
+    }
 
     let apiKey = "";
     if (raw.encryptedKey) {
@@ -122,7 +127,8 @@ function createStorage({ userDataPath, safeStorage }) {
       baseUrl: BASE_URL,
       autoRelaunchAfterUpdate,
       familyFriendlyMode,
-      useHardwareAcceleration
+      useHardwareAcceleration,
+      theme
     };
   }
 
@@ -138,6 +144,9 @@ function createStorage({ userDataPath, safeStorage }) {
         throw new Error(`The ${label} setting must be a boolean.`);
       }
     }
+    if (settings.theme !== undefined && !THEME_MODES.has(settings.theme)) {
+      throw new Error("The color theme setting must be dark or light.");
+    }
 
     const file = settingsFile();
 
@@ -151,6 +160,9 @@ function createStorage({ userDataPath, safeStorage }) {
           throw new Error(`The saved ${label} setting has an invalid format and was not changed.`);
         }
       }
+      if (current.theme !== undefined && !THEME_MODES.has(current.theme)) {
+        throw new Error("The saved color theme setting has an invalid format and was not changed.");
+      }
 
       const apiKey = (settings.apiKey || "").trim();
       const next = {
@@ -160,7 +172,8 @@ function createStorage({ userDataPath, safeStorage }) {
         baseUrl: BASE_URL,
         autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate ?? current.autoRelaunchAfterUpdate ?? true,
         familyFriendlyMode: settings.familyFriendlyMode ?? current.familyFriendlyMode ?? true,
-        useHardwareAcceleration: settings.useHardwareAcceleration ?? current.useHardwareAcceleration ?? true
+        useHardwareAcceleration: settings.useHardwareAcceleration ?? current.useHardwareAcceleration ?? true,
+        theme: settings.theme ?? current.theme ?? "dark"
       };
 
       if (apiKey) {
@@ -182,7 +195,8 @@ function createStorage({ userDataPath, safeStorage }) {
         hasApiKey: Boolean(next.encryptedKey),
         autoRelaunchAfterUpdate: next.autoRelaunchAfterUpdate,
         familyFriendlyMode: next.familyFriendlyMode,
-        useHardwareAcceleration: next.useHardwareAcceleration
+        useHardwareAcceleration: next.useHardwareAcceleration,
+        theme: next.theme
       };
     });
   }

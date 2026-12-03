@@ -71,6 +71,7 @@
       <div class="settings-layout">
         <nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
           <button id="aiSettingsTab" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="aiSettingsPanel">AI Assistance</button>
+          <button id="configurationSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="configurationSettingsPanel" tabindex="-1">Configuration</button>
           <button id="aboutSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aboutSettingsPanel" tabindex="-1">About Personal AI</button>
         </nav>
         <div class="settings-content">
@@ -84,6 +85,23 @@
             <label for="modelInput">Model ID</label>
             <input id="modelInput" type="text" value="openai/gpt-oss-120b" autocomplete="off">
             <div class="field-help">Example: openai/gpt-oss-120b</div>
+            <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
+          </section>
+
+          <section id="configurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="configurationSettingsTab" hidden>
+            <span class="eyebrow">PREFERENCES</span>
+            <h3>Configuration</h3>
+            <p class="modal-description">Customize how Personal AI looks and behaves on this PC.</p>
+            <div class="preference-card theme-preference">
+              <div>
+                <label for="themeMode">Appearance</label>
+                <p>Choose the color theme used throughout Personal AI.</p>
+              </div>
+              <select id="themeMode">
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+              </select>
+            </div>
             <div class="preference-card">
               <div>
                 <label for="familyFriendlyMode">Family-friendly mode</label>
@@ -91,8 +109,21 @@
               </div>
               <input id="familyFriendlyMode" type="checkbox" checked>
             </div>
-            <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
-            <div id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></div>
+            <div class="preference-card">
+              <div>
+                <label for="autoRelaunchAfterUpdate">Relaunch after updating</label>
+                <p>Automatically reopen Personal AI when the update finishes. On by default.</p>
+              </div>
+              <input id="autoRelaunchAfterUpdate" type="checkbox" checked>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="useHardwareAcceleration">Use hardware acceleration</label>
+                <p>On by default. Turn it off to test software rendering if the interface stutters; restart required.</p>
+                <p id="graphicsRestartNotice" class="restart-notice" hidden>Restart Personal AI to apply this graphics setting.</p>
+              </div>
+              <input id="useHardwareAcceleration" type="checkbox" checked>
+            </div>
           </section>
 
           <section id="aboutSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aboutSettingsTab" hidden>
@@ -118,21 +149,6 @@
                 <pre id="releaseNotesText"></pre>
               </div>
             </div>
-            <div class="update-preference">
-              <div>
-                <label for="autoRelaunchAfterUpdate">Relaunch after updating</label>
-                <p>Automatically reopen Personal AI when the update finishes. On by default.</p>
-              </div>
-              <input id="autoRelaunchAfterUpdate" type="checkbox" checked>
-            </div>
-            <div class="preference-card">
-              <div>
-                <label for="useHardwareAcceleration">Use hardware acceleration</label>
-                <p>On by default. Turn it off to test software rendering if the interface stutters; restart required.</p>
-                <p id="graphicsRestartNotice" class="restart-notice" hidden>Restart Personal AI to apply this graphics setting.</p>
-              </div>
-              <input id="useHardwareAcceleration" type="checkbox" checked>
-            </div>
             <div class="about-copy">
               <strong>Personal AI for your PC</strong>
               <p>Settings and chat history are stored on this PC. Chat requests and your API key are sent to Groq to provide AI responses. Updates are delivered from GitHub Releases.</p>
@@ -140,8 +156,9 @@
           </section>
         </div>
       </div>
+      <div id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></div>
       <div id="saveSettingsBar" class="settings-save-bar hidden">
-        <div><strong>Unsaved changes</strong><span id="settingsStatus" class="field-help">Save to keep your AI settings on this PC.</span></div>
+        <div><strong>Unsaved changes</strong><span id="settingsStatus" class="field-help">Save to keep your settings on this PC.</span></div>
         <button id="saveSettings" class="primary-button" type="button">Save settings</button>
       </div>
     </div>

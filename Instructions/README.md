@@ -15,13 +15,13 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
    git push origin main
    ```
 
-3. Publish a version higher than the latest release. GitHub's latest published release is `2.1.2`; the package version is now `2.1.3` for the pending release:
+3. Publish a version higher than the latest release. GitHub's latest published release and the current package version are `2.1.3`; use `2.1.4` or higher for the next release:
 
    ```powershell
-   npm run release -- 2.1.3
+   npm run release -- 2.1.4
    ```
 
-The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates when they launch and download available updates in the background. Use **Restart to update** under **Settings → About Personal AI** to apply one; users do not need to download and reinstall the setup file for every release. The **Relaunch after updating** option is on by default and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
+The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates when they launch and download available updates in the background. Use **Restart to update** under **Settings → About Personal AI** to apply one; users do not need to download and reinstall the setup file for every release. The **Relaunch after updating** option is on by default in **Settings → Configuration** and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
 
 The assisted installer finish page lets users choose whether to launch Personal AI and create desktop and Start menu shortcuts. The uninstaller first offers an optional reason survey. Its Discord webhook is intentionally blank in `build/installer.nsh`; with no webhook configured, answers are not sent and uninstall continues normally. A Discord webhook URL is a secret and can be extracted from a public installer, so do not put a real webhook URL into a distributed build. Use a private server-side relay if you need to collect feedback safely.
 
@@ -29,9 +29,9 @@ Before installation, the setup wizard displays `LEGAL.txt`, which contains the P
 
 The app now keeps separate conversations in the sidebar and generates a short title after the first response. Conversation messages and titles remain in local app storage. Title generation sends the first message to Groq as an additional short request.
 
-**Family-friendly mode** is enabled by default in **Settings → AI Assistance**. It sends a trusted, family-friendly instruction with each chat and does not accept system instructions from the renderer. This is a best-effort model instruction, not a guaranteed content filter; supervise children using AI. **Use hardware acceleration** is on by default in **Settings → About Personal AI**. Turn it off to test software rendering if the UI stutters; restart the app for the change to take effect.
+The **Configuration** tab is between **AI Assistance** and **About Personal AI**. It contains the **Appearance** selector (dark by default, or light), **Family-friendly mode**, **Relaunch after updating**, and **Use hardware acceleration**. Changes preview immediately and are saved with **Save settings**. Family-friendly mode sends a trusted, family-friendly instruction with each chat and does not accept system instructions from the renderer. This is a best-effort model instruction, not a guaranteed content filter; supervise children using AI. Hardware acceleration is on by default. Turn it off to test software rendering if the UI stutters; restart the app for the change to take effect.
 
-For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`2.1.4`, `2.2.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
+For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`2.1.5`, `2.2.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
 
 ## Update the installed app
 
@@ -41,7 +41,7 @@ The installed app checks for updates on launch as well. If your installed copy d
 
 ## Test silent updates
 
-Install the `2.1.2` setup manually once so the installed app has the current updater code. Then publish `2.1.3` and launch the app. It checks for and downloads the update automatically; use **Settings → About Personal AI → Restart to update** to apply it silently. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
+Install the `2.1.3` setup manually once so the installed app has the current updater code. Then publish `2.1.4` and launch the app. It checks for and downloads the update automatically; use **Settings → About Personal AI → Restart to update** to apply it silently. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
 
 To test the setup executable directly from the folder containing it:
 
