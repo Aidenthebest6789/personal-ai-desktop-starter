@@ -17,6 +17,8 @@
       <div class="nav-item muted">⌕ <span>Search tools</span><em>Coming soon</em></div>
       <div class="nav-item muted">▤ <span>Files</span><em>Coming soon</em></div>
       <div class="nav-item muted">⌘ <span>MCP connections</span><em>Coming soon</em></div>
+      <div class="side-label">RECENT CHATS</div>
+      <nav id="conversationList" class="conversation-list" aria-label="Recent conversations"></nav>
       <div class="sidebar-bottom">
         <div class="connection"><span class="dot"></span><span id="connectionText">Checking settings…</span></div>
         <button id="openSettings" class="settings-button">⚙ Settings</button>
@@ -77,6 +79,13 @@
             <label for="modelInput">Model ID</label>
             <input id="modelInput" type="text" value="openai/gpt-oss-120b" autocomplete="off">
             <div class="field-help">Example: openai/gpt-oss-120b</div>
+            <div class="preference-card">
+              <div>
+                <label for="familyFriendlyMode">Family-friendly mode</label>
+                <p>Guides responses to be suitable for all ages. It is not a guarantee; supervise children using AI.</p>
+              </div>
+              <input id="familyFriendlyMode" type="checkbox" checked>
+            </div>
             <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
             <div id="settingsFeedback" class="settings-feedback" role="status" aria-live="polite"></div>
           </section>
@@ -110,6 +119,14 @@
                 <p>Automatically reopen Personal AI when the update finishes. On by default.</p>
               </div>
               <input id="autoRelaunchAfterUpdate" type="checkbox" checked>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="useHardwareAcceleration">Use hardware acceleration</label>
+                <p>On by default. Turn it off to test software rendering if the interface stutters; restart required.</p>
+                <p id="graphicsRestartNotice" class="restart-notice" hidden>Restart Personal AI to apply this graphics setting.</p>
+              </div>
+              <input id="useHardwareAcceleration" type="checkbox" checked>
             </div>
             <div class="about-copy">
               <strong>Personal AI for your PC</strong>

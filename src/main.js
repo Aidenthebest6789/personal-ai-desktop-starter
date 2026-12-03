@@ -3,12 +3,14 @@ const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require("electron")
 const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
 const path = require("path");
+const { buildChatMessages } = require("./chat-policy");
 const { createStorage } = require("./storage");
 const { getUpdateCheckStatus } = require("./update-status");
 
 let mainWindow;
 let availableUpdateVersion = null;
 let downloadedUpdateVersion = null;
+let hardwareAccelerationAtStartup = true;
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = false;
 
@@ -19,6 +21,56 @@ const storage = createStorage({
 
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
+
+function applyHardwareAccelerationPreference() {
+  try {
+    const settingsPath = path.join(app.getPath("userData"), "settings.json");
+    const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+    if (settings.useHardwareAcceleration === false) {
+      hardwareAccelerationAtStartup = false;
+      app.disableHardwareAcceleration();
+    } else if (
+      settings.useHardwareAcceleration !== undefined &&
+      typeof settings.useHardwareAcceleration !== "boolean"
+    ) {
+      console.error("The saved hardware acceleration setting is invalid; hardware acceleration remains enabled.");
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      console.error("Could not read the hardware acceleration setting before startup.", error);
+    }
+  }
+}
+
+applyHardwareAccelerationPreference();
+
+async function requestChatCompletion(settings, messages, { temperature = 0.7, maxTokens = 2048 } = {}) {
+  const response = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${settings.apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: settings.model || DEFAULT_MODEL,
+      messages,
+      temperature,
+      max_tokens: maxTokens
+    })
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (response.status === 401) {
+      throw new Error("Invalid Groq API key. Check your key in Settings.");
+    }
+    if (response.status === 429) {
+      throw new Error("Groq rate limit reached. Wait for your limit to reset or check your Groq usage.");
+    }
+    throw new Error(data?.error?.message || `Groq request failed (${response.status}).`);
+  }
+  return data?.choices?.[0]?.message?.content || "The model returned an empty response.";
+}
 
 function sendUpdateStatus(status) {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -175,6 +227,9 @@ app.whenReady().then(() => {
       model: s.model || DEFAULT_MODEL,
       hasApiKey: Boolean(s.apiKey),
       autoRelaunchAfterUpdate: s.autoRelaunchAfterUpdate,
+      familyFriendlyMode: s.familyFriendlyMode,
+      useHardwareAcceleration: s.useHardwareAcceleration,
+      hardwareAccelerationRestartRequired: s.useHardwareAcceleration !== hardwareAccelerationAtStartup,
       provider: "Groq"
     };
   });
@@ -196,55 +251,28 @@ app.whenReady().then(() => {
       throw new Error("Add your Groq API key in Settings first.");
     }
 
-    const messages = Array.isArray(payload.messages)
-      ? payload.messages
-      : [];
+    const messages = buildChatMessages(payload?.messages, settings.familyFriendlyMode);
+    return requestChatCompletion(settings, messages);
+  });
 
-    const response = await fetch(
-      `${GROQ_BASE_URL}/chat/completions`,
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${settings.apiKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: settings.model || DEFAULT_MODEL,
-          messages: messages.map(m => ({
-            role: ["assistant", "system"].includes(m.role)
-              ? m.role
-              : "user",
-            content: String(m.content || "")
-          })),
-          temperature: 0.7,
-          max_tokens: 2048
-        })
-      }
-    );
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      if (response.status === 401) {
-        throw new Error("Invalid Groq API key. Check your key in Settings.");
-      }
-
-      if (response.status === 429) {
-        throw new Error(
-          "Groq rate limit reached. Wait for your limit to reset or check your Groq usage."
-        );
-      }
-
-      throw new Error(
-        data?.error?.message ||
-        `Groq request failed (${response.status}).`
-      );
+  ipcMain.handle("chat:title", async (_event, prompt) => {
+    const settings = await storage.readSettings();
+    if (!settings.apiKey) throw new Error("Add your Groq API key in Settings first.");
+    if (typeof prompt !== "string" || !prompt.trim()) {
+      throw new Error("A first message is required to generate a conversation title.");
     }
-
-    return (
-      data?.choices?.[0]?.message?.content ||
-      "The model returned an empty response."
-    );
+    const answer = await requestChatCompletion(settings, [
+      {
+        role: "system",
+        content: "Create a short, neutral, family-friendly title of 2 to 6 words for this conversation. Return only the title, with no quotes or explanation."
+      },
+      { role: "user", content: prompt.trim().slice(0, 2000) }
+    ], { temperature: 0.2, maxTokens: 24 });
+    return answer
+      .split(/\r?\n/, 1)[0]
+      .replace(/^\s*(?:title:\s*)?["'`“”]+|["'`“”]+\s*$/g, "")
+      .trim()
+      .slice(0, 60);
   });
 
   // Chat history

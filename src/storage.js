@@ -5,6 +5,19 @@ const crypto = require("node:crypto");
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const BASE_URL = "https://api.groq.com/openai/v1";
 const pendingWrites = new Map();
+const BOOLEAN_PREFERENCE_LABELS = {
+  autoRelaunchAfterUpdate: "update relaunch",
+  familyFriendlyMode: "family-friendly mode",
+  useHardwareAcceleration: "hardware acceleration"
+};
+
+function readBooleanPreference(settings, key) {
+  const value = settings[key] === undefined ? true : settings[key];
+  if (typeof value !== "boolean") {
+    throw new Error(`The saved ${BOOLEAN_PREFERENCE_LABELS[key]} setting has an invalid format.`);
+  }
+  return value;
+}
 
 async function readJson(file, fallback) {
   let contents;
@@ -84,12 +97,9 @@ function createStorage({ userDataPath, safeStorage }) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw new Error("Saved settings have an invalid format.");
     }
-    const autoRelaunchAfterUpdate = raw.autoRelaunchAfterUpdate === undefined
-      ? true
-      : raw.autoRelaunchAfterUpdate;
-    if (typeof autoRelaunchAfterUpdate !== "boolean") {
-      throw new Error("The saved update relaunch setting has an invalid format.");
-    }
+    const autoRelaunchAfterUpdate = readBooleanPreference(raw, "autoRelaunchAfterUpdate");
+    const familyFriendlyMode = readBooleanPreference(raw, "familyFriendlyMode");
+    const useHardwareAcceleration = readBooleanPreference(raw, "useHardwareAcceleration");
 
     let apiKey = "";
     if (raw.encryptedKey) {
@@ -110,7 +120,9 @@ function createStorage({ userDataPath, safeStorage }) {
       apiKey,
       model: typeof raw.model === "string" && raw.model.trim() ? raw.model : DEFAULT_MODEL,
       baseUrl: BASE_URL,
-      autoRelaunchAfterUpdate
+      autoRelaunchAfterUpdate,
+      familyFriendlyMode,
+      useHardwareAcceleration
     };
   }
 
@@ -121,8 +133,10 @@ function createStorage({ userDataPath, safeStorage }) {
     if (settings.apiKey !== undefined && typeof settings.apiKey !== "string") {
       throw new Error("The API key must be text.");
     }
-    if (settings.autoRelaunchAfterUpdate !== undefined && typeof settings.autoRelaunchAfterUpdate !== "boolean") {
-      throw new Error("The update relaunch setting must be a boolean.");
+    for (const [key, label] of Object.entries(BOOLEAN_PREFERENCE_LABELS)) {
+      if (settings[key] !== undefined && typeof settings[key] !== "boolean") {
+        throw new Error(`The ${label} setting must be a boolean.`);
+      }
     }
 
     const file = settingsFile();
@@ -132,8 +146,10 @@ function createStorage({ userDataPath, safeStorage }) {
       if (!current || typeof current !== "object" || Array.isArray(current)) {
         throw new Error("Saved settings have an invalid format and were not changed.");
       }
-      if (current.autoRelaunchAfterUpdate !== undefined && typeof current.autoRelaunchAfterUpdate !== "boolean") {
-        throw new Error("The saved update relaunch setting has an invalid format and was not changed.");
+      for (const [key, label] of Object.entries(BOOLEAN_PREFERENCE_LABELS)) {
+        if (current[key] !== undefined && typeof current[key] !== "boolean") {
+          throw new Error(`The saved ${label} setting has an invalid format and was not changed.`);
+        }
       }
 
       const apiKey = (settings.apiKey || "").trim();
@@ -142,9 +158,9 @@ function createStorage({ userDataPath, safeStorage }) {
           ? settings.model.trim()
           : DEFAULT_MODEL,
         baseUrl: BASE_URL,
-        autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate === undefined
-          ? current.autoRelaunchAfterUpdate ?? true
-          : settings.autoRelaunchAfterUpdate
+        autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate ?? current.autoRelaunchAfterUpdate ?? true,
+        familyFriendlyMode: settings.familyFriendlyMode ?? current.familyFriendlyMode ?? true,
+        useHardwareAcceleration: settings.useHardwareAcceleration ?? current.useHardwareAcceleration ?? true
       };
 
       if (apiKey) {
@@ -164,7 +180,9 @@ function createStorage({ userDataPath, safeStorage }) {
       return {
         model: next.model,
         hasApiKey: Boolean(next.encryptedKey),
-        autoRelaunchAfterUpdate: next.autoRelaunchAfterUpdate
+        autoRelaunchAfterUpdate: next.autoRelaunchAfterUpdate,
+        familyFriendlyMode: next.familyFriendlyMode,
+        useHardwareAcceleration: next.useHardwareAcceleration
       };
     });
   }
@@ -172,11 +190,52 @@ function createStorage({ userDataPath, safeStorage }) {
   async function loadHistory() {
     const history = await readJsonAfterPendingWrite(historyFile(), []);
     if (!Array.isArray(history)) throw new Error("Saved chat history has an invalid format.");
-    return history;
+    if (history.length === 0) return [];
+
+    if (history.every(message => message && ["user", "assistant"].includes(message.role) && typeof message.content === "string")) {
+      const timestamp = new Date().toISOString();
+      const migrated = [{
+        id: "legacy-conversation",
+        title: "New chat",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        messages: history
+      }];
+      await writeJson(historyFile(), migrated);
+      return migrated;
+    }
+
+    if (history.some(item =>
+      !item ||
+      typeof item.id !== "string" ||
+      typeof item.title !== "string" ||
+      !Array.isArray(item.messages) ||
+      item.messages.some(message =>
+        !message ||
+        !["user", "assistant"].includes(message.role) ||
+        typeof message.content !== "string"
+      )
+    )) {
+      throw new Error("Saved conversations have an invalid format.");
+    }
+    return history.slice(-100);
   }
 
   async function saveHistory(history) {
     if (!Array.isArray(history)) throw new Error("Chat history must be provided as a list.");
+    if (history.some(item =>
+      !item ||
+      typeof item.id !== "string" ||
+      typeof item.title !== "string" ||
+      !Array.isArray(item.messages) ||
+      item.messages.some(message =>
+        !message ||
+        !["user", "assistant"].includes(message.role) ||
+        typeof message.content !== "string"
+      )
+    )) {
+      throw new Error("Every saved conversation must have an ID, title, and valid messages.");
+    }
     await writeJson(historyFile(), history.slice(-100));
     return true;
   }

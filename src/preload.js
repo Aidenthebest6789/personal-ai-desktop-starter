@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld("personalAI", {
     return () => ipcRenderer.removeListener("updates:status", listener);
   },
   sendChat: (messages) => ipcRenderer.invoke("chat:send", { messages }),
+  generateChatTitle: prompt => ipcRenderer.invoke("chat:title", prompt),
   loadHistory: () => ipcRenderer.invoke("history:load"),
   saveHistory: (history) => ipcRenderer.invoke("history:save", history)
 });

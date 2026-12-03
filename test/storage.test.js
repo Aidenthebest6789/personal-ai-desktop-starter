@@ -46,7 +46,9 @@ test("settings and encrypted API key survive a new storage instance", async t =>
     apiKey: "secret-key",
     model: "vendor/model",
     baseUrl: "https://api.groq.com/openai/v1",
-    autoRelaunchAfterUpdate: true
+    autoRelaunchAfterUpdate: true,
+    familyFriendlyMode: true,
+    useHardwareAcceleration: true
   });
 });
 
@@ -59,7 +61,9 @@ test("blank key preserves the existing encrypted key while updating the model", 
     apiKey: "secret-key",
     model: "vendor/second",
     baseUrl: "https://api.groq.com/openai/v1",
-    autoRelaunchAfterUpdate: true
+    autoRelaunchAfterUpdate: true,
+    familyFriendlyMode: true,
+    useHardwareAcceleration: true
   });
 });
 
@@ -73,7 +77,9 @@ test("overlapping settings saves preserve a newly saved key", async t => {
     apiKey: "secret-key",
     model: "vendor/second",
     baseUrl: "https://api.groq.com/openai/v1",
-    autoRelaunchAfterUpdate: true
+    autoRelaunchAfterUpdate: true,
+    familyFriendlyMode: true,
+    useHardwareAcceleration: true
   });
 });
 
@@ -117,6 +123,21 @@ test("update relaunch defaults on for old settings and can be saved off", async 
   assert.equal(JSON.parse(fs.readFileSync(settingsFile, "utf8")).autoRelaunchAfterUpdate, false);
 });
 
+test("safety and graphics preferences default on and persist when changed", async t => {
+  const { storage } = createTestStorage(t);
+  const defaults = await storage.readSettings();
+  assert.equal(defaults.familyFriendlyMode, true);
+  assert.equal(defaults.useHardwareAcceleration, true);
+  await storage.saveSettings({
+    apiKey: "",
+    familyFriendlyMode: false,
+    useHardwareAcceleration: false
+  });
+  const settings = await storage.readSettings();
+  assert.equal(settings.familyFriendlyMode, false);
+  assert.equal(settings.useHardwareAcceleration, false);
+});
+
 test("update relaunch setting rejects invalid values without writing", async t => {
   const { storage, directory } = createTestStorage(t);
   await assert.rejects(
@@ -128,12 +149,39 @@ test("update relaunch setting rejects invalid values without writing", async t =
 
 test("overlapping history saves are asynchronous and preserve call order", async t => {
   const { storage } = createTestStorage(t);
-  const firstSave = storage.saveHistory([{ role: "user", content: "first" }]);
-  const secondSave = storage.saveHistory([{ role: "user", content: "second" }]);
+  const firstSave = storage.saveHistory([{
+    id: "first",
+    title: "First chat",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    messages: [{ role: "user", content: "first" }]
+  }]);
+  const secondConversation = {
+    id: "second",
+    title: "Second chat",
+    updatedAt: "2026-01-02T00:00:00.000Z",
+    messages: [{ role: "user", content: "second" }]
+  };
+  const secondSave = storage.saveHistory([secondConversation]);
 
   assert.equal(typeof firstSave.then, "function");
   await Promise.all([firstSave, secondSave]);
-  assert.deepEqual(await storage.loadHistory(), [{ role: "user", content: "second" }]);
+  assert.deepEqual(await storage.loadHistory(), [secondConversation]);
+});
+
+test("legacy single-conversation history migrates without losing messages", async t => {
+  const { storage, directory } = createTestStorage(t);
+  const historyFile = path.join(directory, "history.json");
+  const messages = [
+    { role: "user", content: "Help me learn about stars." },
+    { role: "assistant", content: "Stars form in clouds of gas." }
+  ];
+  fs.writeFileSync(historyFile, JSON.stringify(messages), "utf8");
+
+  const [migrated] = await storage.loadHistory();
+  assert.equal(migrated.id, "legacy-conversation");
+  assert.equal(migrated.title, "New chat");
+  assert.deepEqual(migrated.messages, messages);
+  assert.deepEqual(JSON.parse(fs.readFileSync(historyFile, "utf8")), [migrated]);
 });
 
 test("update outcome reports successful version change and consumes the marker", async t => {

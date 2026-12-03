@@ -2,6 +2,8 @@ const $ = id => document.getElementById(id);
 const messagesEl = $("messages");
 const promptEl = $("prompt");
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
+let conversations = [];
+let activeConversationId = null;
 let conversation = [];
 let busy = false;
 let savedSettings = null;
@@ -9,8 +11,7 @@ let updateAction = null;
 let updateCheckTimer = null;
 let notificationTimer = null;
 
-function addMessage(role, content, isError = false) {
-  $("welcome")?.remove();
+function createMessageElement(role, content, isError = false) {
   const row = document.createElement("div");
   row.className = `message ${role}`;
   const avatar = document.createElement("div");
@@ -20,22 +21,123 @@ function addMessage(role, content, isError = false) {
   bubble.className = "bubble" + (isError ? " error" : "");
   bubble.textContent = content;
   row.append(avatar, bubble);
+  return { row, bubble };
+}
+
+function addMessage(role, content, isError = false) {
+  $("welcome")?.remove();
+  const { row, bubble } = createMessageElement(role, content, isError);
   messagesEl.append(row);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return bubble;
 }
 
 function renderHistory(items) {
-  conversation = [];
-  messagesEl.innerHTML = "";
+  conversation = items;
+  messagesEl.replaceChildren();
   if (!items.length) {
     messagesEl.innerHTML = `<div id="welcome" class="welcome"><div class="welcome-mark">✦</div><h2>What can I help you with?</h2><p>Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p><div class="suggestions"><button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b>Plan a project</b><small>Turn an idea into a plan</small></span></button><button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b>Learn something</b><small>Get a clear explanation</small></span></button><button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b>Debug code</b><small>Work through a coding issue</small></span></button><button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b>Brainstorm ideas</b><small>Explore possibilities</small></span></button></div></div>`;
     return;
   }
+  const fragment = document.createDocumentFragment();
   items.forEach(message => {
-    conversation.push(message);
-    addMessage(message.role, message.content);
+    fragment.append(createMessageElement(message.role, message.content).row);
   });
+  messagesEl.append(fragment);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function createConversation() {
+  const timestamp = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    title: "New chat",
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    messages: []
+  };
+}
+
+function fallbackConversationTitle(text) {
+  const firstLine = text.trim().split(/\r?\n/, 1)[0].replace(/\s+/g, " ");
+  if (firstLine.length <= 48) return firstLine || "New chat";
+  return `${firstLine.slice(0, 47).trimEnd()}…`;
+}
+
+function renderConversationList() {
+  const fragment = document.createDocumentFragment();
+  const recent = [...conversations].sort((a, b) =>
+    Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0)
+  );
+  recent.forEach(chat => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `conversation-item${chat.id === activeConversationId ? " active" : ""}`;
+    button.dataset.conversationId = chat.id;
+    button.textContent = chat.title || "New chat";
+    button.title = button.textContent;
+    fragment.append(button);
+  });
+  $("conversationList").replaceChildren(fragment);
+}
+
+function activeConversation() {
+  return conversations.find(chat => chat.id === activeConversationId);
+}
+
+function syncActiveConversation() {
+  const chat = activeConversation();
+  if (!chat) return null;
+  chat.messages = conversation;
+  chat.updatedAt = new Date().toISOString();
+  renderConversationList();
+  return chat;
+}
+
+async function saveConversations() {
+  await window.personalAI.saveHistory(conversations);
+}
+
+function generateConversationTitle(chatId, prompt) {
+  window.personalAI.generateChatTitle(prompt).then(async title => {
+    const chat = conversations.find(item => item.id === chatId);
+    if (!chat || !title) return;
+    chat.title = title;
+    renderConversationList();
+    try {
+      await saveConversations();
+    } catch (error) {
+      console.error("The AI title was generated but could not be saved.", error);
+    }
+  }).catch(error => {
+    console.error("Could not generate an AI conversation title; keeping the prompt-based title.", error);
+  });
+}
+
+function startNewConversation() {
+  const chat = createConversation();
+  conversations.push(chat);
+  activeConversationId = chat.id;
+  conversation = chat.messages;
+  renderHistory(conversation);
+  renderConversationList();
+  promptEl.focus();
+  saveConversations().catch(error => {
+    showAppNotification({
+      type: "failure",
+      title: "New chat could not be saved",
+      message: error.message || "Check local chat storage and try again."
+    });
+  });
+}
+
+function openConversation(chatId) {
+  if (busy) return;
+  const chat = conversations.find(item => item.id === chatId);
+  if (!chat) return;
+  activeConversationId = chat.id;
+  renderHistory(chat.messages);
+  renderConversationList();
 }
 
 function hasUnsavedSettings() {
@@ -43,7 +145,9 @@ function hasUnsavedSettings() {
   const model = $("modelInput").value.trim() || DEFAULT_MODEL;
   return model !== savedSettings.model ||
     Boolean($("apiKey").value.trim()) ||
-    $("autoRelaunchAfterUpdate").checked !== savedSettings.autoRelaunchAfterUpdate;
+    $("autoRelaunchAfterUpdate").checked !== savedSettings.autoRelaunchAfterUpdate ||
+    $("familyFriendlyMode").checked !== savedSettings.familyFriendlyMode ||
+    $("useHardwareAcceleration").checked !== savedSettings.useHardwareAcceleration;
 }
 
 function updateSaveBar() {
@@ -55,7 +159,9 @@ async function refreshSettings() {
   savedSettings = {
     model: settings.model,
     hasApiKey: settings.hasApiKey,
-    autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate
+    autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
+    familyFriendlyMode: settings.familyFriendlyMode,
+    useHardwareAcceleration: settings.useHardwareAcceleration
   };
   $("modelName").textContent = settings.model.split("/").pop();
   $("connectionText").textContent = settings.hasApiKey ? "AI assistance configured" : "API key needed";
@@ -65,6 +171,9 @@ async function refreshSettings() {
     : "No API key saved yet.";
   $("modelInput").value = settings.model;
   $("autoRelaunchAfterUpdate").checked = settings.autoRelaunchAfterUpdate;
+  $("familyFriendlyMode").checked = settings.familyFriendlyMode;
+  $("useHardwareAcceleration").checked = settings.useHardwareAcceleration;
+  $("graphicsRestartNotice").hidden = !settings.hardwareAccelerationRestartRequired;
   $("apiKey").value = "";
   $("settingsFeedback").textContent = "";
   updateSaveBar();
@@ -198,21 +307,43 @@ function showAppNotification(result) {
 async function send(text) {
   const content = text.trim();
   if (!content || busy) return;
+  let chat = activeConversation();
+  if (!chat) {
+    chat = createConversation();
+    conversations.push(chat);
+    activeConversationId = chat.id;
+    conversation = chat.messages;
+  }
+  const initialMessageCount = conversation.length;
+  const isFirstMessage = initialMessageCount === 0;
+  const fallbackTitle = fallbackConversationTitle(content);
   busy = true;
   $("sendButton").disabled = true;
   conversation.push({ role: "user", content });
+  if (isFirstMessage) chat.title = fallbackTitle;
+  syncActiveConversation();
   addMessage("user", content);
   promptEl.value = "";
   const pending = addMessage("assistant", "Thinking…");
   try {
+    await saveConversations();
     const answer = await window.personalAI.sendChat(conversation);
     pending.textContent = answer;
     conversation.push({ role: "assistant", content: answer });
-    await window.personalAI.saveHistory(conversation);
+    syncActiveConversation();
+    await saveConversations();
+    if (isFirstMessage) generateConversationTitle(chat.id, content);
   } catch (error) {
     pending.textContent = error.message || "Something went wrong.";
     pending.classList.add("error");
-    conversation.pop();
+    conversation.splice(initialMessageCount);
+    if (isFirstMessage) chat.title = "New chat";
+    syncActiveConversation();
+    try {
+      await saveConversations();
+    } catch (saveError) {
+      console.error("Could not save the conversation after a failed message.", saveError);
+    }
   } finally {
     busy = false;
     $("sendButton").disabled = false;
@@ -244,9 +375,16 @@ document.addEventListener("click", event => {
   }
 });
 $("newChat").addEventListener("click", async () => {
-  conversation = [];
-  await window.personalAI.saveHistory([]);
-  renderHistory([]);
+  if (busy) return;
+  if (conversation.length === 0 && activeConversationId) {
+    promptEl.focus();
+    return;
+  }
+  startNewConversation();
+});
+$("conversationList").addEventListener("click", event => {
+  const button = event.target.closest("[data-conversation-id]");
+  if (button) openConversation(button.dataset.conversationId);
 });
 $("openSettings").addEventListener("click", async () => {
   try {
@@ -273,6 +411,8 @@ $("aboutSettingsTab").addEventListener("click", () => switchSettingsTab("aboutSe
 $("modelInput").addEventListener("input", updateSaveBar);
 $("apiKey").addEventListener("input", updateSaveBar);
 $("autoRelaunchAfterUpdate").addEventListener("change", updateSaveBar);
+$("familyFriendlyMode").addEventListener("change", updateSaveBar);
+$("useHardwareAcceleration").addEventListener("change", updateSaveBar);
 $("saveSettings").addEventListener("click", async () => {
   const button = $("saveSettings");
   button.disabled = true;
@@ -281,7 +421,9 @@ $("saveSettings").addEventListener("click", async () => {
     await window.personalAI.saveSettings({
       apiKey: $("apiKey").value,
       model: $("modelInput").value,
-      autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked
+      autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked,
+      familyFriendlyMode: $("familyFriendlyMode").checked,
+      useHardwareAcceleration: $("useHardwareAcceleration").checked
     });
     await refreshSettings();
     $("settingsFeedback").textContent = "Settings saved securely on this PC.";
@@ -341,8 +483,29 @@ window.personalAI.onUpdateStatus(showUpdateStatus);
 
 (async () => {
   try {
-    renderHistory(await window.personalAI.loadHistory());
+    conversations = await window.personalAI.loadHistory();
+    const mostRecent = [...conversations].sort((a, b) =>
+      Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0)
+    )[0];
+    if (mostRecent) {
+      activeConversationId = mostRecent.id;
+      renderHistory(mostRecent.messages);
+    } else {
+      renderHistory([]);
+    }
+    renderConversationList();
     await refreshSettings();
+    for (const chat of conversations) {
+      if (chat.title === "New chat" && chat.messages.length) {
+        const firstPrompt = chat.messages.find(message => message.role === "user")?.content;
+        if (firstPrompt) {
+          chat.title = fallbackConversationTitle(firstPrompt);
+          generateConversationTitle(chat.id, firstPrompt);
+        }
+      }
+    }
+    renderConversationList();
+    await saveConversations();
   } catch (error) {
     $("connectionText").textContent = "Settings unavailable";
     showAppNotification({

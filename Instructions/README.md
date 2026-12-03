@@ -23,7 +23,11 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
 
 The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. The in-app **Download** and **Restart to update** flow calls the updater in silent mode. The **Relaunch after updating** option under **Settings → About Personal AI** is on by default and controls whether the updated app opens automatically. Save the setting before installing an update. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
 
-For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`1.0.16`, `1.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
+The app now keeps separate conversations in the sidebar and generates a short title after the first response. Conversation messages and titles remain in local app storage. Title generation sends the first message to Groq as an additional short request.
+
+**Family-friendly mode** is enabled by default in **Settings → AI Assistance**. It sends a trusted, family-friendly instruction with each chat and does not accept system instructions from the renderer. This is a best-effort model instruction, not a guaranteed content filter; supervise children using AI. **Use hardware acceleration** is on by default in **Settings → About Personal AI**. Turn it off to test software rendering if the UI stutters; restart the app for the change to take effect.
+
+For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`1.0.17`, `1.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
 
 ## Update the installed app
 
