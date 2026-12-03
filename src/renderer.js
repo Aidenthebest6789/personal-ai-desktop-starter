@@ -10,6 +10,9 @@ let savedSettings = null;
 let updateAction = null;
 let updateCheckTimer = null;
 let notificationTimer = null;
+let contextMenuConversationId = null;
+let contextMenuTrigger = null;
+let renamingConversationId = null;
 
 function createMessageElement(role, content, isError = false) {
   const row = document.createElement("div");
@@ -64,16 +67,25 @@ function fallbackConversationTitle(text) {
   return `${firstLine.slice(0, 47).trimEnd()}…`;
 }
 
-function renderConversationList() {
-  const fragment = document.createDocumentFragment();
-  const recent = [...conversations].sort((a, b) =>
+function sortConversationsByRecent(items = conversations) {
+  return [...items].sort((a, b) =>
     Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0)
   );
+}
+
+function renderConversationList() {
+  if (!$("conversationContextMenu").classList.contains("hidden")) {
+    closeConversationContextMenu();
+  }
+  const fragment = document.createDocumentFragment();
+  const recent = sortConversationsByRecent();
   recent.forEach(chat => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `conversation-item${chat.id === activeConversationId ? " active" : ""}`;
     button.dataset.conversationId = chat.id;
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
     button.textContent = chat.title || "New chat";
     button.title = button.textContent;
     fragment.append(button);
@@ -99,9 +111,10 @@ async function saveConversations() {
 }
 
 function generateConversationTitle(chatId, prompt) {
+  const fallbackTitle = fallbackConversationTitle(prompt);
   window.personalAI.generateChatTitle(prompt).then(async title => {
     const chat = conversations.find(item => item.id === chatId);
-    if (!chat || !title) return;
+    if (!chat || !title || (chat.title !== "New chat" && chat.title !== fallbackTitle)) return;
     chat.title = title;
     renderConversationList();
     try {
@@ -112,6 +125,103 @@ function generateConversationTitle(chatId, prompt) {
   }).catch(error => {
     console.error("Could not generate an AI conversation title; keeping the prompt-based title.", error);
   });
+}
+
+function closeConversationContextMenu(restoreFocus = false) {
+  $("conversationContextMenu").classList.add("hidden");
+  contextMenuConversationId = null;
+  if (contextMenuTrigger?.isConnected) {
+    contextMenuTrigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) contextMenuTrigger.focus();
+  }
+  contextMenuTrigger = null;
+}
+
+function showConversationContextMenu(event, button, position) {
+  event.preventDefault();
+  if (!button) return;
+  closeConversationContextMenu();
+  if (busy) return;
+
+  const menu = $("conversationContextMenu");
+  const rect = button.getBoundingClientRect();
+  const x = position?.x ?? event.clientX;
+  const y = position?.y ?? event.clientY;
+  contextMenuConversationId = button.dataset.conversationId;
+  contextMenuTrigger = button;
+  button.setAttribute("aria-expanded", "true");
+  menu.classList.remove("hidden");
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(Number.isFinite(y) ? y : rect.bottom, window.innerHeight - menu.offsetHeight - 8))}px`;
+  menu.querySelector("[data-conversation-action='rename']").focus();
+}
+
+function focusConversationListItem(chatId) {
+  const buttons = [...$("conversationList").querySelectorAll("[data-conversation-id]")];
+  const button = buttons.find(item => item.dataset.conversationId === chatId);
+  (button || $("newChat")).focus();
+}
+
+function openRenameConversation(chatId) {
+  const chat = conversations.find(item => item.id === chatId);
+  if (!chat || busy) return;
+  renamingConversationId = chat.id;
+  $("renameConversationInput").value = chat.title || "New chat";
+  $("renameConversationError").textContent = "";
+  $("renameConversationModal").classList.remove("hidden");
+  $("renameConversationInput").focus();
+  $("renameConversationInput").select();
+}
+
+function closeRenameConversation() {
+  const chatId = renamingConversationId;
+  $("renameConversationModal").classList.add("hidden");
+  $("renameConversationError").textContent = "";
+  renamingConversationId = null;
+  if (chatId) focusConversationListItem(chatId);
+}
+
+async function deleteConversation(chatId) {
+  const chat = conversations.find(item => item.id === chatId);
+  if (!chat || busy) return;
+  if (!window.confirm(`Delete "${chat.title || "New chat"}"? This cannot be undone.`)) {
+    focusConversationListItem(chatId);
+    return;
+  }
+
+  const previousConversations = conversations;
+  const previousConversationId = activeConversationId;
+  const previousMessages = conversation;
+  const removedActiveConversation = activeConversationId === chatId;
+  busy = true;
+  $("sendButton").disabled = true;
+  conversations = conversations.filter(item => item.id !== chatId);
+  if (removedActiveConversation) {
+    const replacement = sortConversationsByRecent()[0];
+    activeConversationId = replacement?.id || null;
+    conversation = replacement?.messages || [];
+    renderHistory(conversation);
+  }
+  renderConversationList();
+
+  try {
+    await saveConversations();
+  } catch (error) {
+    conversations = previousConversations;
+    activeConversationId = previousConversationId;
+    conversation = previousMessages;
+    if (removedActiveConversation) renderHistory(conversation);
+    renderConversationList();
+    showAppNotification({
+      type: "failure",
+      title: "Conversation could not be deleted",
+      message: error.message || "Check local chat storage and try again."
+    });
+  } finally {
+    busy = false;
+    $("sendButton").disabled = false;
+  }
+  focusConversationListItem(activeConversationId || "");
 }
 
 function startNewConversation() {
@@ -386,6 +496,97 @@ $("conversationList").addEventListener("click", event => {
   const button = event.target.closest("[data-conversation-id]");
   if (button) openConversation(button.dataset.conversationId);
 });
+$("conversationList").addEventListener("contextmenu", event => {
+  const button = event.target.closest("[data-conversation-id]");
+  if (button) showConversationContextMenu(event, button);
+});
+$("conversationList").addEventListener("keydown", event => {
+  const button = event.target.closest("[data-conversation-id]");
+  if (button && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+    const rect = button.getBoundingClientRect();
+    showConversationContextMenu(event, button, { x: rect.left + 12, y: rect.bottom });
+  }
+});
+$("conversationContextMenu").addEventListener("click", event => {
+  const button = event.target.closest("[data-conversation-action]");
+  if (!button) return;
+  const chatId = contextMenuConversationId;
+  const action = button.dataset.conversationAction;
+  closeConversationContextMenu();
+  if (action === "rename") openRenameConversation(chatId);
+  if (action === "delete") deleteConversation(chatId);
+});
+$("conversationContextMenu").addEventListener("keydown", event => {
+  const items = [...$("conversationContextMenu").querySelectorAll("[role='menuitem']")];
+  const currentIndex = items.indexOf(document.activeElement);
+  let nextIndex;
+  if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % items.length;
+  else if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + items.length) % items.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = items.length - 1;
+  if (nextIndex !== undefined) {
+    event.preventDefault();
+    items[nextIndex].focus();
+  }
+});
+document.addEventListener("pointerdown", event => {
+  const menu = $("conversationContextMenu");
+  const target = event.target instanceof Element ? event.target : null;
+  if (!menu.classList.contains("hidden") && target && !menu.contains(target)) {
+    closeConversationContextMenu();
+  }
+});
+window.addEventListener("resize", () => closeConversationContextMenu());
+window.addEventListener("scroll", () => closeConversationContextMenu(), true);
+$("renameConversationForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const chat = conversations.find(item => item.id === renamingConversationId);
+  const title = $("renameConversationInput").value.trim();
+  if (!chat || !title) {
+    $("renameConversationError").textContent = title ? "This conversation is no longer available." : "Enter a conversation name.";
+    $("renameConversationInput").focus();
+    return;
+  }
+  if (title === chat.title) {
+    closeRenameConversation();
+    return;
+  }
+
+  const previousConversations = conversations;
+  const timestamp = new Date().toISOString();
+  const updatedConversations = conversations.map(item =>
+    item.id === chat.id ? { ...item, title, updatedAt: timestamp } : item
+  );
+  conversations = updatedConversations;
+  renderConversationList();
+  busy = true;
+  $("sendButton").disabled = true;
+  $("saveConversationName").disabled = true;
+  $("cancelRenameConversation").disabled = true;
+  $("closeRenameConversation").disabled = true;
+  $("renameConversationInput").disabled = true;
+  try {
+    await saveConversations();
+    closeRenameConversation();
+  } catch (error) {
+    conversations = previousConversations;
+    renderConversationList();
+    $("renameConversationError").textContent = error.message || "The conversation name could not be saved.";
+    $("renameConversationInput").focus();
+  } finally {
+    busy = false;
+    $("sendButton").disabled = false;
+    $("saveConversationName").disabled = false;
+    $("cancelRenameConversation").disabled = false;
+    $("closeRenameConversation").disabled = false;
+    $("renameConversationInput").disabled = false;
+  }
+});
+$("cancelRenameConversation").addEventListener("click", closeRenameConversation);
+$("closeRenameConversation").addEventListener("click", closeRenameConversation);
+$("renameConversationModal").addEventListener("click", event => {
+  if (event.target.id === "renameConversationModal" && !busy) closeRenameConversation();
+});
 $("openSettings").addEventListener("click", async () => {
   try {
     await refreshSettings();
@@ -404,7 +605,16 @@ $("settingsModal").addEventListener("click", event => {
   if (event.target.id === "settingsModal") closeSettings();
 });
 document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && !$("settingsModal").classList.contains("hidden")) closeSettings();
+  if (event.key !== "Escape") return;
+  if (!$("conversationContextMenu").classList.contains("hidden")) {
+    closeConversationContextMenu(true);
+    return;
+  }
+  if (!$("renameConversationModal").classList.contains("hidden")) {
+    if (!busy) closeRenameConversation();
+    return;
+  }
+  if (!$("settingsModal").classList.contains("hidden")) closeSettings();
 });
 $("aiSettingsTab").addEventListener("click", () => switchSettingsTab("aiSettingsTab"));
 $("aboutSettingsTab").addEventListener("click", () => switchSettingsTab("aboutSettingsTab"));
@@ -484,9 +694,7 @@ window.personalAI.onUpdateStatus(showUpdateStatus);
 (async () => {
   try {
     conversations = await window.personalAI.loadHistory();
-    const mostRecent = [...conversations].sort((a, b) =>
-      Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0)
-    )[0];
+    const mostRecent = sortConversationsByRecent()[0];
     if (mostRecent) {
       activeConversationId = mostRecent.id;
       renderHistory(mostRecent.messages);

@@ -19,6 +19,11 @@
       <div class="nav-item muted">⌘ <span>MCP connections</span><em>Coming soon</em></div>
       <div class="side-label">RECENT CHATS</div>
       <nav id="conversationList" class="conversation-list" aria-label="Recent conversations"></nav>
+      <div id="conversationContextMenu" class="conversation-context-menu hidden" role="menu" aria-label="Conversation actions">
+        <button class="conversation-context-action" type="button" role="menuitem" data-conversation-action="rename">Rename</button>
+        <div class="conversation-context-separator" role="separator"></div>
+        <button class="conversation-context-action danger" type="button" role="menuitem" data-conversation-action="delete">Delete</button>
+      </div>
       <div class="sidebar-bottom">
         <div class="connection"><span class="dot"></span><span id="connectionText">Checking settings…</span></div>
         <button id="openSettings" class="settings-button">⚙ Settings</button>
@@ -130,7 +135,7 @@
             </div>
             <div class="about-copy">
               <strong>Personal AI for your PC</strong>
-              <p>Your API key, settings, and chat history stay on this computer. Updates are delivered from the public GitHub Releases page.</p>
+              <p>Settings and chat history are stored on this PC. Chat requests and your API key are sent to Groq to provide AI responses. Updates are delivered from GitHub Releases.</p>
             </div>
           </section>
         </div>
@@ -140,6 +145,22 @@
         <button id="saveSettings" class="primary-button" type="button">Save settings</button>
       </div>
     </div>
+  </div>
+  <div id="renameConversationModal" class="modal hidden">
+    <form id="renameConversationForm" class="modal-card conversation-rename-card" role="dialog" aria-modal="true" aria-labelledby="renameConversationTitle">
+      <div class="modal-head">
+        <div><span class="eyebrow">CONVERSATION</span><h2 id="renameConversationTitle">Rename chat</h2></div>
+        <button id="closeRenameConversation" class="icon-button" type="button" aria-label="Close rename dialog">×</button>
+      </div>
+      <p class="modal-description">Choose a clear name so it is easy to find later.</p>
+      <label for="renameConversationInput">Conversation name</label>
+      <input id="renameConversationInput" type="text" maxlength="60" autocomplete="off" aria-describedby="renameConversationError">
+      <p id="renameConversationError" class="field-help" role="status" aria-live="polite"></p>
+      <div class="modal-actions">
+        <button id="cancelRenameConversation" class="secondary-button" type="button">Cancel</button>
+        <button id="saveConversationName" class="primary-button" type="submit">Save</button>
+      </div>
+    </form>
   </div>
   <script src="renderer.js"></script>
 </body>

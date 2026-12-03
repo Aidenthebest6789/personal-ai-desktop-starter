@@ -15,7 +15,7 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
    git push origin main
    ```
 
-3. Publish a version higher than the latest release. GitHub's latest release and this project's current version are `1.0.16`, so the next release is:
+3. Publish a version higher than the latest release. GitHub's latest published release is `1.0.16`; the package version is now `2.0.0` for the pending release:
 
    ```powershell
    npm run release -- 2.0.0
@@ -31,7 +31,7 @@ The app now keeps separate conversations in the sidebar and generates a short ti
 
 **Family-friendly mode** is enabled by default in **Settings → AI Assistance**. It sends a trusted, family-friendly instruction with each chat and does not accept system instructions from the renderer. This is a best-effort model instruction, not a guaranteed content filter; supervise children using AI. **Use hardware acceleration** is on by default in **Settings → About Personal AI**. Turn it off to test software rendering if the UI stutters; restart the app for the change to take effect.
 
-For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`1.0.17`, `1.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
+For each later release, use a version higher than both the latest GitHub release and the version in `package.json` (`2.0.1`, `2.1.0`, etc.). Enter only `major.minor.patch` numbers—no `v` prefix or trailing slash. The release script tests, builds, tags, pushes, and uploads all update files. It requires a clean working tree, so commit and push code changes first.
 
 ## Update the installed app
 
@@ -41,7 +41,7 @@ The installed app checks for updates on launch as well. If your installed copy d
 
 ## Test silent updates
 
-Install the `1.0.16` setup manually once so the installed app has the current updater code. Then publish a later version, such as `1.0.17`, and launch the app. It checks for and downloads the update automatically; use **Settings → About Personal AI → Restart to update** to apply it silently. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
+Install the `1.0.16` setup manually once so the installed app has the current updater code. Then publish `2.0.0` and launch the app. It checks for and downloads the update automatically; use **Settings → About Personal AI → Restart to update** to apply it silently. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
 
 To test the setup executable directly from the folder containing it:
 

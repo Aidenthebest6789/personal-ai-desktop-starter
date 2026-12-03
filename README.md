@@ -55,6 +55,7 @@ This version includes:
 - Groq chat completions from the Electron main process
 - Encrypted local API-key storage (when Windows secure storage is available)
 - Local chat history
+- Right-click conversation management to rename or delete saved chats
 - Tabbed settings with change detection and explicit saving
 - GitHub Releases update checks, release notes, download progress, and update outcome notifications
 
