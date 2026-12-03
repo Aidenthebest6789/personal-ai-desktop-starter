@@ -35,7 +35,12 @@
 .preference-card{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:14px;padding:14px 15px;border:1px solid var(--line);border-radius:9px;background:#151923}
 .preference-card label{display:block;margin:0!important;color:#e7e9ef;font-size:12px;font-weight:600}
 .preference-card p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
-.preference-card input{width:18px;height:18px;flex-shrink:0;accent-color:var(--accent)}
+.preference-card input[type="checkbox"],.plugin-enable-row input[type="checkbox"]{appearance:none;position:relative;width:42px;height:24px;flex:0 0 42px;margin:0;padding:0;border:1px solid #485063;border-radius:999px;background:#303543;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.preference-card input[type="checkbox"]::before,.plugin-enable-row input[type="checkbox"]::before{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#c9ced9;box-shadow:0 1px 3px #0005;transition:transform .18s ease,background .18s ease}
+.preference-card input[type="checkbox"]:checked,.plugin-enable-row input[type="checkbox"]:checked{border-color:var(--accent);background:var(--accent)}
+.preference-card input[type="checkbox"]:checked::before,.plugin-enable-row input[type="checkbox"]:checked::before{transform:translateX(18px);background:#fff}
+.preference-card input[type="checkbox"]:focus-visible,.plugin-enable-row input[type="checkbox"]:focus-visible{outline:2px solid var(--accent2);outline-offset:3px}
+.preference-card input[type="checkbox"]:disabled,.plugin-enable-row input[type="checkbox"]:disabled{opacity:.5;cursor:not-allowed}
 .preference-card .restart-notice{color:#ffb7c8}
 .privacy-note,.about-copy{margin-top:23px;padding:14px 15px;border:1px solid var(--line);border-radius:9px;background:#151923;color:#9fa6b6;font-size:11px;line-height:1.6}
 .settings-save-bar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px 25px;border-top:1px solid var(--line);background:#171a23;flex-shrink:0}
@@ -124,6 +129,9 @@
 :root[data-theme="light"] .settings-tab.active{border-color:#efb9c9;background:#fde8ef;color:#b92752}
 :root[data-theme="light"] .preference-card,:root[data-theme="light"] .privacy-note,:root[data-theme="light"] .about-copy,:root[data-theme="light"] .version-card,:root[data-theme="light"] .update-preference,:root[data-theme="light"] .release-notes{border-color:#dce1ea;background:#f8f9fc;color:#566174}
 :root[data-theme="light"] .preference-card label,:root[data-theme="light"] .update-preference label,:root[data-theme="light"] .version-card strong,:root[data-theme="light"] .about-copy strong,:root[data-theme="light"] .release-notes h4{color:#273041}
+:root[data-theme="light"] .preference-card input[type="checkbox"],:root[data-theme="light"] .plugin-enable-row input[type="checkbox"]{border-color:#c5ccd8;background:#dfe4ec}
+:root[data-theme="light"] .preference-card input[type="checkbox"]::before,:root[data-theme="light"] .plugin-enable-row input[type="checkbox"]::before{background:#fff}
+:root[data-theme="light"] .preference-card input[type="checkbox"]:checked,:root[data-theme="light"] .plugin-enable-row input[type="checkbox"]:checked{border-color:var(--accent);background:var(--accent)}
 :root[data-theme="light"] .preference-card p,:root[data-theme="light"] .update-preference p,:root[data-theme="light"] .about-copy p{color:#687386}
 :root[data-theme="light"] .preference-card .restart-notice{color:#a73555}
 :root[data-theme="light"] .settings-save-bar,:root[data-theme="light"] .update-card{border-color:#dce1ea;background:#f8f9fc}
@@ -207,8 +215,7 @@
 .plugin-enable-row strong,.plugin-enable-row small{display:block}
 .plugin-enable-row strong{font-size:12px}
 .plugin-enable-row small{margin-top:5px;color:var(--muted);font-size:10px;line-height:1.5}
-.plugin-enable-row input{width:19px;height:19px;flex-shrink:0;accent-color:var(--accent)}
-.plugin-enable-row input:disabled{opacity:.55;cursor:wait}
+.plugin-enable-row input:disabled{cursor:wait}
 .plugin-status-message{min-height:15px;margin:10px 0 0;color:var(--muted);font-size:10px;line-height:1.5}
 :root[data-theme="light"] .plugin-status-badge.enabled{border-color:#a6d7bd;color:#26794d}
 :root[data-theme="light"] .plugin-status-badge.error{border-color:#e3b4be;color:#b43c54}

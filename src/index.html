@@ -131,7 +131,7 @@
                 <label for="launchOnStartup" data-i18n="launchOnStartup">Launch on startup</label>
                 <p data-i18n="launchOnStartupDescription">Automatically open Personal AI when Windows starts.</p>
               </div>
-              <input id="launchOnStartup" type="checkbox">
+              <input id="launchOnStartup" type="checkbox" role="switch">
             </div>
             <div class="preference-card">
               <div>
@@ -154,28 +154,28 @@
                 <label for="autoCheckForUpdates" data-i18n="autoUpdates">Check for updates automatically</label>
                 <p data-i18n="autoUpdatesDescription">Check for new versions when Personal AI opens.</p>
               </div>
-              <input id="autoCheckForUpdates" type="checkbox" checked>
+              <input id="autoCheckForUpdates" type="checkbox" role="switch" checked>
             </div>
             <div class="preference-card">
               <div>
                 <label for="confirmBeforeClosing" data-i18n="confirmClosing">Confirm before closing</label>
                 <p data-i18n="confirmClosingDescription">Ask before closing the application window.</p>
               </div>
-              <input id="confirmBeforeClosing" type="checkbox">
+              <input id="confirmBeforeClosing" type="checkbox" role="switch">
             </div>
             <div class="preference-card">
               <div>
                 <label for="createDesktopShortcut" data-i18n="desktopShortcut">Create a desktop shortcut</label>
                 <p data-i18n="desktopShortcutDescription">Add or remove the Personal AI shortcut on your desktop.</p>
               </div>
-              <input id="createDesktopShortcut" type="checkbox" checked>
+              <input id="createDesktopShortcut" type="checkbox" role="switch" checked>
             </div>
             <div class="preference-card">
               <div>
                 <label for="createStartMenuShortcut" data-i18n="startMenuShortcut">Create a Start menu shortcut</label>
                 <p data-i18n="startMenuShortcutDescription">Add or remove Personal AI in the Start menu.</p>
               </div>
-              <input id="createStartMenuShortcut" type="checkbox" checked>
+              <input id="createStartMenuShortcut" type="checkbox" role="switch" checked>
             </div>
             <div class="preference-card">
               <div>
@@ -183,7 +183,7 @@
                 <p data-i18n="hardwareAccelerationDescription">Turn off to test software rendering if the interface stutters; restart required.</p>
                 <p id="graphicsRestartNotice" class="restart-notice" hidden data-i18n="graphicsRestart">Restart Personal AI to apply this graphics setting.</p>
               </div>
-              <input id="useHardwareAcceleration" type="checkbox" checked>
+              <input id="useHardwareAcceleration" type="checkbox" role="switch" checked>
             </div>
           </section>
 
@@ -234,7 +234,7 @@
                 <label for="aiMemoryEnabled" data-i18n="enableMemory">Enable AI memory</label>
                 <p data-i18n="enableMemoryDescription">Allow the AI to remember useful, non-sensitive information between conversations. Memory is stored encrypted on this PC and shared with Groq only when enabled.</p>
               </div>
-              <input id="aiMemoryEnabled" type="checkbox">
+              <input id="aiMemoryEnabled" type="checkbox" role="switch">
             </div>
             <label for="aiMemory" data-i18n="savedMemory">Saved AI memory</label>
             <textarea id="aiMemory" rows="4" maxlength="2000" placeholder="Your saved memory will appear here. You can review, edit, or clear it at any time." data-i18n-placeholder="memoryPlaceholder"></textarea>
@@ -275,35 +275,35 @@
                 <label for="compactInterface" data-i18n="compactInterface">Compact interface</label>
                 <p data-i18n="compactInterfaceDescription">Use tighter spacing to fit more content on screen.</p>
               </div>
-              <input id="compactInterface" type="checkbox">
+              <input id="compactInterface" type="checkbox" role="switch">
             </div>
             <div class="preference-card">
               <div>
                 <label for="animationsEnabled" data-i18n="animations">Animations</label>
                 <p data-i18n="animationsDescription">Enable interface animations.</p>
               </div>
-              <input id="animationsEnabled" type="checkbox" checked>
+              <input id="animationsEnabled" type="checkbox" role="switch" checked>
             </div>
             <div class="preference-card">
               <div>
                 <label for="reduceMotion" data-i18n="reduceMotion">Reduce motion</label>
                 <p data-i18n="reduceMotionDescription">Minimize movement and transitions. This overrides Animations.</p>
               </div>
-              <input id="reduceMotion" type="checkbox">
+              <input id="reduceMotion" type="checkbox" role="switch">
             </div>
             <div class="preference-card">
               <div>
                 <label for="familyFriendlyMode" data-i18n="familyFriendly">Family-friendly mode</label>
                 <p data-i18n="familyFriendlyDescription">Guides responses to be suitable for all ages. It is not a guarantee; supervise children using AI.</p>
               </div>
-              <input id="familyFriendlyMode" type="checkbox" checked>
+              <input id="familyFriendlyMode" type="checkbox" role="switch" checked>
             </div>
             <div class="preference-card">
               <div>
                 <label for="autoRelaunchAfterUpdate" data-i18n="relaunchAfterUpdate">Relaunch after updating</label>
                 <p data-i18n="relaunchAfterUpdateDescription">Automatically reopen Personal AI when the update finishes. On by default.</p>
               </div>
-              <input id="autoRelaunchAfterUpdate" type="checkbox" checked>
+              <input id="autoRelaunchAfterUpdate" type="checkbox" role="switch" checked>
             </div>
           </section>
 
@@ -316,7 +316,7 @@
                 <label for="saveChatHistory" data-i18n="saveChatHistory">Save chat history</label>
                 <p data-i18n="saveChatHistoryDescription">Save conversations between sessions. Turning this off stops loading and saving history, but does not erase existing files.</p>
               </div>
-              <input id="saveChatHistory" type="checkbox" checked>
+              <input id="saveChatHistory" type="checkbox" role="switch" checked>
             </div>
             <div class="preference-card">
               <div>
@@ -343,7 +343,7 @@
                 <label for="allowDiagnosticData" data-i18n="diagnosticData">Allow diagnostic data</label>
                 <p data-i18n="diagnosticDataUnavailable">External diagnostic sharing is not configured. Personal AI currently sends no crash or performance telemetry.</p>
               </div>
-              <input id="allowDiagnosticData" type="checkbox" disabled aria-describedby="diagnosticDataNote">
+              <input id="allowDiagnosticData" type="checkbox" role="switch" disabled aria-describedby="diagnosticDataNote">
             </div>
             <p id="diagnosticDataNote" class="field-help" data-i18n="diagnosticDataUnavailable">External diagnostic sharing is not configured. Personal AI currently sends no crash or performance telemetry.</p>
             <div class="preference-card">
@@ -351,7 +351,7 @@
                 <label for="appLockEnabled" data-i18n="appLock">App lock</label>
                 <p data-i18n="appLockDescription">Require a 4–6 digit PIN to unlock Personal AI when it starts.</p>
               </div>
-              <input id="appLockEnabled" type="checkbox">
+              <input id="appLockEnabled" type="checkbox" role="switch">
             </div>
             <label for="appLockPin" data-i18n="setAppPin">Set or change app PIN</label>
             <input id="appLockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" placeholder="4–6 numbers; leave blank to keep the current PIN" data-i18n-placeholder="appLockPlaceholder">
@@ -361,7 +361,7 @@
                 <label for="confirmDestructiveActions" data-i18n="confirmDestructive">Confirm destructive actions</label>
                 <p data-i18n="confirmDestructiveDescription">Ask before deleting conversations or other important data.</p>
               </div>
-              <input id="confirmDestructiveActions" type="checkbox" checked>
+              <input id="confirmDestructiveActions" type="checkbox" role="switch" checked>
             </div>
             <div class="stored-data-card">
               <div>

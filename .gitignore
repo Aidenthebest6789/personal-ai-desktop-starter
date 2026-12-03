@@ -4,3 +4,6 @@ dist/
 .env.*
 !.env.example
 npm-debug.log*
+/Personal-AI-App-Setup.exe
+/Personal-AI-App-Setup.exe.blockmap
+/latest.yml
