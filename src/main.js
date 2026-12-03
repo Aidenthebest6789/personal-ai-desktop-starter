@@ -19,6 +19,11 @@ let hardwareAccelerationAtStartup = true;
 let skipCloseConfirmation = false;
 let confirmingWindowClose = false;
 let installingUpdate = false;
+let appLockRequired = false;
+let appUnlocked = true;
+let appLanguage = "en";
+let unlockFailureCount = 0;
+let unlockBlockedUntil = 0;
 let memorySettingsRevision = 0;
 let memoryUpdateQueue = Promise.resolve();
 autoUpdater.autoDownload = true;
@@ -121,10 +126,18 @@ function getPersistablePreferences(settings) {
     launchOnStartup: settings.launchOnStartup,
     autoCheckForUpdates: settings.autoCheckForUpdates,
     confirmBeforeClosing: settings.confirmBeforeClosing,
+    saveChatHistory: settings.saveChatHistory,
+    historyRetention: settings.historyRetention,
+    appLockEnabled: settings.appLockEnabled,
+    confirmDestructiveActions: settings.confirmDestructiveActions,
+    compactInterface: settings.compactInterface,
+    animationsEnabled: settings.animationsEnabled,
+    reduceMotion: settings.reduceMotion,
     language: settings.language,
     responseLength: settings.responseLength,
     responsePersonality: settings.responsePersonality,
     customPersonality: settings.customPersonality,
+    accentColor: settings.accentColor,
     aiMemoryEnabled: settings.aiMemoryEnabled,
     aiMemory: settings.aiMemory,
     autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
@@ -142,6 +155,10 @@ function applyLaunchOnStartupPreference(settings) {
     openAtLogin: app.isPackaged && settings.launchOnStartup,
     path: app.getPath("exe")
   });
+}
+
+function requireUnlockedApp() {
+  if (!appUnlocked) throw new Error("Unlock Personal AI before using this feature.");
 }
 
 function getApplicationIconPath() {
@@ -375,6 +392,7 @@ function createWindow() {
   });
   mainWindow.once("closed", () => {
     skipCloseConfirmation = false;
+    if (appLockRequired) appUnlocked = false;
   });
   mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, url, isMainFrame) => {
     if (!isMainFrame) return;
@@ -399,6 +417,30 @@ app.whenReady().then(async () => {
   };
 
   ipcMain.handle("app:version", () => app.getVersion());
+  ipcMain.handle("app:lock-state", () => ({
+    locked: appLockRequired && !appUnlocked,
+    language: appLanguage
+  }));
+  ipcMain.handle("app:unlock", async (_event, pin) => {
+    if (!appLockRequired || appUnlocked) return { success: true };
+    if (Date.now() < unlockBlockedUntil) {
+      const seconds = Math.ceil((unlockBlockedUntil - Date.now()) / 1000);
+      return { success: false, message: `Too many attempts. Try again in ${seconds} seconds.` };
+    }
+    if (await storage.verifyAppLockPin(pin)) {
+      appUnlocked = true;
+      unlockFailureCount = 0;
+      unlockBlockedUntil = 0;
+      return { success: true };
+    }
+    unlockFailureCount++;
+    if (unlockFailureCount >= 5) {
+      unlockFailureCount = 0;
+      unlockBlockedUntil = Date.now() + 30000;
+      return { success: false, message: "Too many incorrect PINs. Try again in 30 seconds." };
+    }
+    return { success: false, message: "Incorrect PIN. Try again." };
+  });
   ipcMain.handle("updates:startup-result", () => storage.consumeUpdateResult(app.getVersion()));
   ipcMain.handle("updates:check", async () => {
     if (!app.isPackaged) {
@@ -458,6 +500,7 @@ app.whenReady().then(async () => {
 
   // Get settings
   ipcMain.handle("settings:get", async () => {
+    requireUnlockedApp();
     const s = await storage.readSettings();
 
     return {
@@ -466,10 +509,19 @@ app.whenReady().then(async () => {
       launchOnStartup: s.launchOnStartup,
       autoCheckForUpdates: s.autoCheckForUpdates,
       confirmBeforeClosing: s.confirmBeforeClosing,
+      saveChatHistory: s.saveChatHistory,
+      historyRetention: s.historyRetention,
+      appLockEnabled: s.appLockEnabled,
+      hasAppLockPin: s.hasAppLockPin,
+      confirmDestructiveActions: s.confirmDestructiveActions,
+      compactInterface: s.compactInterface,
+      animationsEnabled: s.animationsEnabled,
+      reduceMotion: s.reduceMotion,
       language: s.language,
       responseLength: s.responseLength,
       responsePersonality: s.responsePersonality,
       customPersonality: s.customPersonality,
+      accentColor: s.accentColor,
       aiMemoryEnabled: s.aiMemoryEnabled,
       aiMemory: s.aiMemory,
       autoRelaunchAfterUpdate: s.autoRelaunchAfterUpdate,
@@ -485,7 +537,9 @@ app.whenReady().then(async () => {
 
   // Save settings
   ipcMain.handle("settings:save", async (_event, settings) => {
+    requireUnlockedApp();
     const previousSettings = await storage.readSettings();
+    const previousAppLockRecord = await storage.getAppLockRecord();
     if (settings && Object.hasOwn(settings, "aiMemory")) memorySettingsRevision++;
     const savedSettings = await storage.saveSettings({
       ...settings,
@@ -519,9 +573,13 @@ app.whenReady().then(async () => {
       }
       try {
         await storage.saveSettings(getPersistablePreferences(previousSettings));
+        await storage.restoreAppLockRecord(previousAppLockRecord);
       } catch (rollbackError) {
         rollbackErrors.push(rollbackError);
       }
+      appLockRequired = previousSettings.appLockEnabled;
+      appUnlocked = true;
+      appLanguage = previousSettings.language;
       if (rollbackErrors.length) {
         console.error("Could not fully restore shortcut settings after an update failed.", rollbackErrors);
       }
@@ -530,11 +588,15 @@ app.whenReady().then(async () => {
         : " The previous settings were restored.";
       throw new Error(`Could not apply the startup or shortcut preferences: ${error.message}.${rollbackMessage}`, { cause: error });
     }
+    appLockRequired = savedSettings.appLockEnabled;
+    appUnlocked = true;
+    appLanguage = savedSettings.language;
     return savedSettings;
   });
 
   // Send chat message to Groq
   ipcMain.handle("chat:send", async (_event, payload) => {
+    requireUnlockedApp();
     const settings = await storage.readSettings();
 
     if (!settings.apiKey) {
@@ -554,6 +616,7 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle("chat:title", async (_event, prompt) => {
+    requireUnlockedApp();
     const settings = await storage.readSettings();
     if (!settings.apiKey) throw new Error("Add your Groq API key in Settings first.");
     if (typeof prompt !== "string" || !prompt.trim()) {
@@ -574,13 +637,50 @@ app.whenReady().then(async () => {
   });
 
   // Chat history
-  ipcMain.handle("history:load", () => storage.loadHistory());
-  ipcMain.handle("history:save", (_event, history) =>
-    storage.saveHistory(history)
-  );
+  ipcMain.handle("history:load", async () => {
+    requireUnlockedApp();
+    const settings = await storage.readSettings();
+    if (!settings.saveChatHistory) return [];
+    return storage.loadHistory({ retentionDays: settings.historyRetention });
+  });
+  ipcMain.handle("history:save", async (_event, history) => {
+    requireUnlockedApp();
+    const settings = await storage.readSettings();
+    if (!settings.saveChatHistory) return false;
+    return storage.saveHistory(history);
+  });
+  ipcMain.handle("history:clear", async () => {
+    requireUnlockedApp();
+    await storage.clearHistory();
+    return true;
+  });
+  ipcMain.handle("data:info", async () => {
+    requireUnlockedApp();
+    const settings = await storage.readSettings();
+    const sizes = await storage.getDataFileSizes();
+    const conversations = await storage.loadHistory({
+      retentionDays: "off"
+    });
+    return {
+      directory: app.getPath("userData"),
+      sizes,
+      conversationCount: conversations.length,
+      totalBytes: Object.values(sizes).reduce((total, size) => total + size, 0)
+    };
+  });
+  ipcMain.handle("data:open", async () => {
+    requireUnlockedApp();
+    const error = await shell.openPath(app.getPath("userData"));
+    if (error) throw new Error(`Could not open the local data folder: ${error}`);
+    return true;
+  });
 
   try {
-    applyLaunchOnStartupPreference(await storage.readSettings());
+    const initialSettings = await storage.readSettings();
+    appLockRequired = initialSettings.appLockEnabled;
+    appUnlocked = !appLockRequired;
+    appLanguage = initialSettings.language;
+    applyLaunchOnStartupPreference(initialSettings);
   } catch (error) {
     console.error("Could not apply the launch-on-startup preference.", error);
   }

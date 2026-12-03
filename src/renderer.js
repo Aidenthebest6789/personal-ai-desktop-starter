@@ -13,6 +13,8 @@ let notificationTimer = null;
 let contextMenuConversationId = null;
 let contextMenuTrigger = null;
 let renamingConversationId = null;
+let applicationInitialized = false;
+const systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 function createMessageElement(role, content, isError = false) {
   const row = document.createElement("div");
@@ -185,7 +187,8 @@ function closeRenameConversation() {
 async function deleteConversation(chatId) {
   const chat = conversations.find(item => item.id === chatId);
   if (!chat || busy) return;
-  if (!window.confirm(`Delete "${chat.title || "New chat"}"? This cannot be undone.`)) {
+  if ((savedSettings?.confirmDestructiveActions ?? true) &&
+    !window.confirm(`Delete "${chat.title || "New chat"}"? This cannot be undone.`)) {
     focusConversationListItem(chatId);
     return;
   }
@@ -259,6 +262,14 @@ function hasUnsavedSettings() {
     $("launchOnStartup").checked !== savedSettings.launchOnStartup ||
     $("autoCheckForUpdates").checked !== savedSettings.autoCheckForUpdates ||
     $("confirmBeforeClosing").checked !== savedSettings.confirmBeforeClosing ||
+    $("saveChatHistory").checked !== savedSettings.saveChatHistory ||
+    $("historyRetention").value !== savedSettings.historyRetention ||
+    $("appLockEnabled").checked !== savedSettings.appLockEnabled ||
+    Boolean($("appLockPin").value) ||
+    $("confirmDestructiveActions").checked !== savedSettings.confirmDestructiveActions ||
+    $("compactInterface").checked !== savedSettings.compactInterface ||
+    $("animationsEnabled").checked !== savedSettings.animationsEnabled ||
+    $("reduceMotion").checked !== savedSettings.reduceMotion ||
     $("language").value !== savedSettings.language ||
     $("responseLength").value !== savedSettings.responseLength ||
     $("responsePersonality").value !== savedSettings.responsePersonality ||
@@ -279,6 +290,31 @@ function updateCustomPersonalityVisibility() {
   $("customPersonality").hidden = !visible;
 }
 
+function updateAppLockPinVisibility() {
+  const visible = $("appLockEnabled").checked;
+  $("appLockPin").hidden = !visible;
+  $("appLockPin").previousElementSibling.hidden = !visible;
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function refreshStoredDataInfo() {
+  $("storedDataSummary").textContent = "Loading local storage information…";
+  try {
+    const info = await window.personalAI.getStoredDataInfo();
+    $("storedDataSummary").textContent =
+      `${info.conversationCount} saved conversations · ${formatBytes(info.totalBytes)} used`;
+    $("storedDataPath").textContent = info.directory;
+  } catch (error) {
+    $("storedDataSummary").textContent =
+      error.message || "Local storage information is unavailable.";
+  }
+}
+
 function selectModel(model) {
   const select = $("modelInput");
   select.querySelector("[data-legacy-model]")?.remove();
@@ -293,11 +329,66 @@ function selectModel(model) {
 }
 
 function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.theme = theme === "system"
+    ? systemThemeQuery.matches ? "dark" : "light"
+    : theme;
 }
+
+function applyAppearance(settings) {
+  applyTheme(settings.theme);
+  document.documentElement.dataset.accent = settings.accentColor;
+  document.documentElement.dataset.compact = String(settings.compactInterface);
+  document.documentElement.dataset.animations = String(settings.animationsEnabled);
+  document.documentElement.dataset.reduceMotion = String(settings.reduceMotion);
+}
+
+function previewAppearance() {
+  applyAppearance({
+    theme: $("themeMode").value,
+    accentColor: $("accentColor").value,
+    compactInterface: $("compactInterface").checked,
+    animationsEnabled: $("animationsEnabled").checked,
+    reduceMotion: $("reduceMotion").checked
+  });
+}
+
+systemThemeQuery.addEventListener("change", () => {
+  if ($("themeMode").value === "system" || savedSettings?.theme === "system") {
+    applyTheme("system");
+  }
+});
 
 function updateSaveBar() {
   $("saveSettingsBar").classList.toggle("hidden", !hasUnsavedSettings());
+}
+
+async function clearAllChatHistory() {
+  if (busy) return;
+  if ((savedSettings?.confirmDestructiveActions ?? true) &&
+    !window.confirm("Permanently delete all saved conversations? This cannot be undone.")) return;
+  $("clearAllHistory").disabled = true;
+  try {
+    await window.personalAI.clearChatHistory();
+    conversations = [];
+    activeConversationId = null;
+    conversation = [];
+    renderHistory([]);
+    renderConversationList();
+    await refreshStoredDataInfo();
+    showAppNotification({
+      type: "success",
+      title: "Chat history cleared",
+      message: "All saved conversations were permanently deleted."
+    });
+  } catch (error) {
+    showAppNotification({
+      type: "failure",
+      title: "Chat history could not be cleared",
+      message: error.message || "Check local storage permissions and try again."
+    });
+  } finally {
+    $("clearAllHistory").disabled = false;
+  }
 }
 
 async function refreshSettings() {
@@ -308,10 +399,19 @@ async function refreshSettings() {
     launchOnStartup: settings.launchOnStartup,
     autoCheckForUpdates: settings.autoCheckForUpdates,
     confirmBeforeClosing: settings.confirmBeforeClosing,
+    saveChatHistory: settings.saveChatHistory,
+    historyRetention: settings.historyRetention,
+    appLockEnabled: settings.appLockEnabled,
+    hasAppLockPin: settings.hasAppLockPin,
+    confirmDestructiveActions: settings.confirmDestructiveActions,
+    compactInterface: settings.compactInterface,
+    animationsEnabled: settings.animationsEnabled,
+    reduceMotion: settings.reduceMotion,
     language: settings.language,
     responseLength: settings.responseLength,
     responsePersonality: settings.responsePersonality,
     customPersonality: settings.customPersonality,
+    accentColor: settings.accentColor,
     aiMemoryEnabled: settings.aiMemoryEnabled,
     aiMemory: settings.aiMemory,
     autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
@@ -321,7 +421,7 @@ async function refreshSettings() {
     createStartMenuShortcut: settings.createStartMenuShortcut,
     theme: settings.theme
   };
-  applyTheme(settings.theme);
+  applyAppearance(settings);
   window.applyLocale(settings.language);
   $("modelName").textContent = settings.model.split("/").pop();
   $("connectionText").textContent = settings.hasApiKey ? "AI configuration saved" : "API key needed";
@@ -333,6 +433,15 @@ async function refreshSettings() {
   $("launchOnStartup").checked = settings.launchOnStartup;
   $("autoCheckForUpdates").checked = settings.autoCheckForUpdates;
   $("confirmBeforeClosing").checked = settings.confirmBeforeClosing;
+  $("saveChatHistory").checked = settings.saveChatHistory;
+  $("historyRetention").value = settings.historyRetention;
+  $("appLockEnabled").checked = settings.appLockEnabled;
+  $("appLockPin").value = "";
+  $("confirmDestructiveActions").checked = settings.confirmDestructiveActions;
+  $("compactInterface").checked = settings.compactInterface;
+  $("animationsEnabled").checked = settings.animationsEnabled;
+  $("reduceMotion").checked = settings.reduceMotion;
+  $("accentColor").value = settings.accentColor;
   $("language").value = settings.language;
   $("responseLength").value = settings.responseLength;
   $("responsePersonality").value = settings.responsePersonality;
@@ -346,6 +455,7 @@ async function refreshSettings() {
   $("createDesktopShortcut").checked = settings.createDesktopShortcut;
   $("createStartMenuShortcut").checked = settings.createStartMenuShortcut;
   $("themeMode").value = settings.theme;
+  updateAppLockPinVisibility();
   $("graphicsRestartNotice").hidden = !settings.hardwareAccelerationRestartRequired;
   $("apiKey").value = "";
   $("settingsFeedback").textContent = "";
@@ -356,7 +466,8 @@ function switchSettingsTab(tab) {
   const tabs = [
     ["generalSettingsTab", "generalSettingsPanel"],
     ["aiConfigurationSettingsTab", "aiConfigurationSettingsPanel"],
-    ["configurationSettingsTab", "configurationSettingsPanel"],
+    ["appearanceSettingsTab", "appearanceSettingsPanel"],
+    ["privacySettingsTab", "privacySettingsPanel"],
     ["aboutSettingsTab", "aboutSettingsPanel"]
   ];
   tabs.forEach(([tabId, panelId]) => {
@@ -366,6 +477,7 @@ function switchSettingsTab(tab) {
     $(tabId).tabIndex = active ? 0 : -1;
     $(panelId).hidden = !active;
   });
+  if (tab === "privacySettingsTab") refreshStoredDataInfo();
 }
 
 function setUpdateBusy(busyState) {
@@ -530,7 +642,8 @@ async function send(text) {
 
 function closeSettings() {
   if (hasUnsavedSettings() && !window.confirm("Discard your unsaved settings?")) return;
-  applyTheme(savedSettings?.theme || "dark");
+  if (savedSettings) applyAppearance(savedSettings);
+  else applyTheme("dark");
   window.applyLocale(savedSettings?.language || "en");
   $("settingsModal").classList.add("hidden");
   $("apiKey").value = "";
@@ -689,7 +802,8 @@ $("generalSettingsTab").addEventListener("click", () => switchSettingsTab("gener
 $("aiConfigurationSettingsTab").addEventListener("click", () =>
   switchSettingsTab("aiConfigurationSettingsTab")
 );
-$("configurationSettingsTab").addEventListener("click", () => switchSettingsTab("configurationSettingsTab"));
+$("appearanceSettingsTab").addEventListener("click", () => switchSettingsTab("appearanceSettingsTab"));
+$("privacySettingsTab").addEventListener("click", () => switchSettingsTab("privacySettingsTab"));
 $("aboutSettingsTab").addEventListener("click", () => switchSettingsTab("aboutSettingsTab"));
 document.querySelectorAll(".settings-tab").forEach((tab, index, tabs) => {
   tab.addEventListener("keydown", event => {
@@ -707,6 +821,30 @@ $("apiKey").addEventListener("input", updateSaveBar);
 $("launchOnStartup").addEventListener("change", updateSaveBar);
 $("autoCheckForUpdates").addEventListener("change", updateSaveBar);
 $("confirmBeforeClosing").addEventListener("change", updateSaveBar);
+$("saveChatHistory").addEventListener("change", updateSaveBar);
+$("historyRetention").addEventListener("change", updateSaveBar);
+$("appLockEnabled").addEventListener("change", () => {
+  updateAppLockPinVisibility();
+  updateSaveBar();
+});
+$("appLockPin").addEventListener("input", updateSaveBar);
+$("confirmDestructiveActions").addEventListener("change", updateSaveBar);
+$("compactInterface").addEventListener("change", () => {
+  previewAppearance();
+  updateSaveBar();
+});
+$("animationsEnabled").addEventListener("change", () => {
+  previewAppearance();
+  updateSaveBar();
+});
+$("reduceMotion").addEventListener("change", () => {
+  previewAppearance();
+  updateSaveBar();
+});
+$("accentColor").addEventListener("change", () => {
+  previewAppearance();
+  updateSaveBar();
+});
 $("language").addEventListener("change", updateSaveBar);
 $("language").addEventListener("change", () => window.applyLocale($("language").value));
 $("responseLength").addEventListener("change", updateSaveBar);
@@ -727,8 +865,21 @@ $("useHardwareAcceleration").addEventListener("change", updateSaveBar);
 $("createDesktopShortcut").addEventListener("change", updateSaveBar);
 $("createStartMenuShortcut").addEventListener("change", updateSaveBar);
 $("themeMode").addEventListener("change", () => {
-  applyTheme($("themeMode").value);
+  previewAppearance();
   updateSaveBar();
+});
+$("clearAllHistory").addEventListener("click", clearAllChatHistory);
+$("refreshStoredData").addEventListener("click", refreshStoredDataInfo);
+$("openStoredData").addEventListener("click", async () => {
+  try {
+    await window.personalAI.openStoredDataFolder();
+  } catch (error) {
+    showAppNotification({
+      type: "failure",
+      title: "Stored data folder could not be opened",
+      message: error.message || "Check local storage permissions."
+    });
+  }
 });
 $("saveSettings").addEventListener("click", async () => {
   const button = $("saveSettings");
@@ -741,10 +892,19 @@ $("saveSettings").addEventListener("click", async () => {
       launchOnStartup: $("launchOnStartup").checked,
       autoCheckForUpdates: $("autoCheckForUpdates").checked,
       confirmBeforeClosing: $("confirmBeforeClosing").checked,
+      saveChatHistory: $("saveChatHistory").checked,
+      historyRetention: $("historyRetention").value,
+      appLockEnabled: $("appLockEnabled").checked,
+      appLockPin: $("appLockPin").value,
+      confirmDestructiveActions: $("confirmDestructiveActions").checked,
+      compactInterface: $("compactInterface").checked,
+      animationsEnabled: $("animationsEnabled").checked,
+      reduceMotion: $("reduceMotion").checked,
       language: $("language").value,
       responseLength: $("responseLength").value,
       responsePersonality: $("responsePersonality").value,
       customPersonality: $("customPersonality").value,
+      accentColor: $("accentColor").value,
       aiMemoryEnabled: $("aiMemoryEnabled").checked,
       aiMemory: $("aiMemory").value,
       autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked,
@@ -810,7 +970,9 @@ $("whatsNew").addEventListener("click", () => {
 $("dismissAppNotification").addEventListener("click", () => $("appNotification").classList.add("hidden"));
 window.personalAI.onUpdateStatus(showUpdateStatus);
 
-(async () => {
+async function initializeApplication() {
+  if (applicationInitialized) return;
+  applicationInitialized = true;
   try {
     conversations = await window.personalAI.loadHistory();
     const mostRecent = sortConversationsByRecent()[0];
@@ -855,6 +1017,52 @@ window.personalAI.onUpdateStatus(showUpdateStatus);
       type: "failure",
       title: "Update status could not be loaded",
       message: error.message || "The app could not confirm the previous update."
+    });
+  }
+}
+
+$("appUnlockPin").addEventListener("input", () => {
+  $("appUnlockPin").value = $("appUnlockPin").value.replace(/\D/g, "").slice(0, 6);
+});
+$("appUnlockForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("appUnlockForm").querySelector("button[type='submit']");
+  button.disabled = true;
+  $("appUnlockError").textContent = "";
+  try {
+    const result = await window.personalAI.unlockApp($("appUnlockPin").value);
+    if (!result.success) {
+      $("appUnlockError").textContent = result.message;
+      $("appUnlockPin").select();
+      return;
+    }
+    $("appLockScreen").classList.add("hidden");
+    $("appShell").hidden = false;
+    $("appUnlockPin").value = "";
+    await initializeApplication();
+  } catch (error) {
+    $("appUnlockError").textContent = error.message || "Could not unlock Personal AI.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
+(async () => {
+  try {
+    const lockState = await window.personalAI.getAppLockState();
+    if (lockState.locked) {
+      $("appShell").hidden = true;
+      $("appLockScreen").classList.remove("hidden");
+      window.applyLocale(lockState.language || "en");
+      $("appUnlockPin").focus();
+      return;
+    }
+    await initializeApplication();
+  } catch (error) {
+    showAppNotification({
+      type: "failure",
+      title: "Personal AI could not start",
+      message: error.message || "Could not check the app lock state."
     });
   }
 })();

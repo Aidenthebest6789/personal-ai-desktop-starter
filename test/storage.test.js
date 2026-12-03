@@ -71,6 +71,15 @@ test("settings and encrypted API key survive a new storage instance", async t =>
     customPersonality: "",
     aiMemoryEnabled: false,
     aiMemory: "",
+    saveChatHistory: true,
+    historyRetention: "off",
+    appLockEnabled: false,
+    hasAppLockPin: false,
+    confirmDestructiveActions: true,
+    compactInterface: false,
+    animationsEnabled: true,
+    reduceMotion: false,
+    accentColor: "rose",
     theme: "dark"
   });
 });
@@ -98,6 +107,15 @@ test("blank key preserves the existing encrypted key while updating the model", 
     customPersonality: "",
     aiMemoryEnabled: false,
     aiMemory: "",
+    saveChatHistory: true,
+    historyRetention: "off",
+    appLockEnabled: false,
+    hasAppLockPin: false,
+    confirmDestructiveActions: true,
+    compactInterface: false,
+    animationsEnabled: true,
+    reduceMotion: false,
+    accentColor: "rose",
     theme: "dark"
   });
 });
@@ -126,6 +144,15 @@ test("overlapping settings saves preserve a newly saved key", async t => {
     customPersonality: "",
     aiMemoryEnabled: false,
     aiMemory: "",
+    saveChatHistory: true,
+    historyRetention: "off",
+    appLockEnabled: false,
+    hasAppLockPin: false,
+    confirmDestructiveActions: true,
+    compactInterface: false,
+    animationsEnabled: true,
+    reduceMotion: false,
+    accentColor: "rose",
     theme: "dark"
   });
 });
@@ -185,12 +212,71 @@ test("safety and graphics preferences default on and persist when changed", asyn
   assert.equal(settings.useHardwareAcceleration, false);
 });
 
-test("theme defaults to dark and persists light mode", async t => {
+test("theme defaults to dark and persists system and light modes", async t => {
   const { storage } = createTestStorage(t);
   assert.equal((await storage.readSettings()).theme, "dark");
+  await storage.saveSettings({ apiKey: "", theme: "system" });
+  assert.equal((await storage.readSettings()).theme, "system");
   await storage.saveSettings({ apiKey: "", theme: "light" });
   await storage.saveSettings({ apiKey: "", model: "vendor/model" });
   assert.equal((await storage.readSettings()).theme, "light");
+});
+
+test("privacy and appearance preferences validate and persist", async t => {
+  const { storage } = createTestStorage(t);
+  await storage.saveSettings({
+    apiKey: "",
+    saveChatHistory: false,
+    historyRetention: "30",
+    confirmDestructiveActions: false,
+    compactInterface: true,
+    animationsEnabled: false,
+    reduceMotion: true,
+    accentColor: "blue"
+  });
+  const settings = await storage.readSettings();
+  assert.equal(settings.saveChatHistory, false);
+  assert.equal(settings.historyRetention, "30");
+  assert.equal(settings.confirmDestructiveActions, false);
+  assert.equal(settings.compactInterface, true);
+  assert.equal(settings.animationsEnabled, false);
+  assert.equal(settings.reduceMotion, true);
+  assert.equal(settings.accentColor, "blue");
+  await assert.rejects(storage.saveSettings({ accentColor: "orange" }), /accent color is not supported/);
+  await assert.rejects(storage.saveSettings({ historyRetention: "14" }), /retention must be off, 7, 30, 90, or 365/);
+});
+
+test("app lock hashes PINs, verifies them, and restores the previous PIN on rollback", async t => {
+  const { storage, directory } = createTestStorage(t);
+  await storage.saveSettings({ apiKey: "", appLockEnabled: true, appLockPin: "2468" });
+  const previousRecord = await storage.getAppLockRecord();
+  const saved = JSON.parse(fs.readFileSync(path.join(directory, "settings.json"), "utf8"));
+  assert.equal(JSON.stringify(saved).includes("2468"), false);
+  assert.equal(await storage.verifyAppLockPin("2468"), true);
+  assert.equal(await storage.verifyAppLockPin("1357"), false);
+  assert.equal(await storage.verifyAppLockPin("12x4"), false);
+
+  await storage.saveSettings({ apiKey: "", appLockEnabled: true, appLockPin: "1357" });
+  await storage.restoreAppLockRecord(previousRecord);
+  assert.equal(await storage.verifyAppLockPin("2468"), true);
+  assert.equal(await storage.verifyAppLockPin("1357"), false);
+
+  await storage.saveSettings({ apiKey: "", appLockEnabled: false });
+  assert.equal(await storage.verifyAppLockPin("2468"), false);
+  assert.equal(await storage.getAppLockRecord(), null);
+});
+
+test("invalid PINs cannot be saved and enabling the lock requires a PIN", async t => {
+  const { storage, directory } = createTestStorage(t);
+  await assert.rejects(
+    storage.saveSettings({ apiKey: "", appLockEnabled: true }),
+    /Enter a 4–6 digit PIN/
+  );
+  await assert.rejects(
+    storage.saveSettings({ apiKey: "", appLockPin: "12x4" }),
+    /PIN must contain 4 to 6 numbers/
+  );
+  assert.equal(fs.existsSync(path.join(directory, "settings.json")), false);
 });
 
 test("shortcut defaults reflect installer choices and saved preferences survive reopening", async t => {
@@ -285,9 +371,9 @@ test("unsupported language and oversized memory are rejected", async t => {
 test("invalid saved theme fails instead of silently choosing a theme", async t => {
   const { storage, directory } = createTestStorage(t);
   const settingsFile = path.join(directory, "settings.json");
-  fs.writeFileSync(settingsFile, JSON.stringify({ theme: "system" }), "utf8");
+  fs.writeFileSync(settingsFile, JSON.stringify({ theme: "sepia" }), "utf8");
   await assert.rejects(storage.readSettings(), /color theme setting has an invalid format/);
-  await assert.rejects(storage.saveSettings({ theme: "system" }), /must be dark or light/);
+  await assert.rejects(storage.saveSettings({ theme: "sepia" }), /must be dark, light, or system/);
 });
 
 test("update relaunch setting rejects invalid values without writing", async t => {
@@ -343,6 +429,26 @@ test("legacy single-conversation history migrates without losing messages", asyn
   assert.equal(migrated.title, "New chat");
   assert.deepEqual(migrated.messages, messages);
   assert.deepEqual(JSON.parse(fs.readFileSync(historyFile, "utf8")), [migrated]);
+});
+
+test("history retention prunes old conversations and clearing removes all history", async t => {
+  const { storage } = createTestStorage(t);
+  const recent = {
+    id: "recent",
+    title: "Recent",
+    updatedAt: new Date().toISOString(),
+    messages: [{ role: "user", content: "Recent message" }]
+  };
+  const old = {
+    id: "old",
+    title: "Old",
+    updatedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(),
+    messages: [{ role: "user", content: "Old message" }]
+  };
+  await storage.saveHistory([old, recent]);
+  assert.deepEqual(await storage.loadHistory({ retentionDays: "30" }), [recent]);
+  await storage.clearHistory();
+  assert.deepEqual(await storage.loadHistory(), []);
 });
 
 test("update outcome reports successful version change and consumes the marker", async t => {

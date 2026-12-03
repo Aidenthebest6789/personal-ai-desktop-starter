@@ -8,7 +8,19 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app-shell">
+  <div id="appLockScreen" class="app-lock-screen hidden">
+    <form id="appUnlockForm" class="app-lock-card">
+      <div class="welcome-mark">✦</div>
+      <h1 data-i18n="unlockTitle">Unlock Personal AI</h1>
+      <p data-i18n="unlockDescription">Enter your app PIN to continue.</p>
+      <label for="appUnlockPin" data-i18n="appPin">App PIN</label>
+      <input id="appUnlockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="current-password" required>
+      <p id="appUnlockError" class="field-help" role="status" aria-live="polite"></p>
+      <button class="primary-button" type="submit" data-i18n="unlockButton">Unlock</button>
+      <p class="lock-warning" data-i18n="lockRecoveryNote">There is no in-app PIN reset. If you forget it, you may need to remove local app data. This is a convenience lock, not a replacement for Windows account security.</p>
+    </form>
+  </div>
+  <div id="appShell" class="app-shell">
     <aside class="sidebar">
       <div class="brand"><div class="brand-icon">✦</div><div><b>Personal AI</b><small>Your private assistant</small></div></div>
       <button id="newChat" class="new-chat">＋ <span data-i18n="newChat">New chat</span></button>
@@ -72,7 +84,8 @@
         <nav class="settings-tabs" role="tablist" aria-orientation="vertical" aria-label="Settings sections">
           <button id="generalSettingsTab" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="generalSettingsPanel" data-i18n="general">General</button>
           <button id="aiConfigurationSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aiConfigurationSettingsPanel" tabindex="-1" data-i18n="aiConfiguration">AI Configuration</button>
-          <button id="configurationSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="configurationSettingsPanel" tabindex="-1" data-i18n="configuration">Configuration</button>
+          <button id="appearanceSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="appearanceSettingsPanel" tabindex="-1" data-i18n="appearanceTab">Appearance</button>
+          <button id="privacySettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="privacySettingsPanel" tabindex="-1" data-i18n="privacySecurity">Privacy &amp; security</button>
           <button id="aboutSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aboutSettingsPanel" tabindex="-1" data-i18n="about">About Personal AI</button>
         </nav>
         <div class="settings-content">
@@ -197,19 +210,53 @@
             <div class="privacy-note">The key is protected with Windows secure storage. It is not readable from this settings screen after saving.</div>
           </section>
 
-          <section id="configurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="configurationSettingsTab" hidden>
+          <section id="appearanceSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="appearanceSettingsTab" hidden>
             <span class="eyebrow">PREFERENCES</span>
-            <h3 data-i18n="configuration">Configuration</h3>
+            <h3 data-i18n="appearanceTab">Appearance</h3>
             <p class="modal-description" data-i18n="configurationDescription">Customize how Personal AI looks and behaves on this PC.</p>
             <div class="preference-card theme-preference">
               <div>
-                <label for="themeMode" data-i18n="appearance">Appearance</label>
+                <label for="themeMode" data-i18n="theme">Theme</label>
                 <p data-i18n="appearanceDescription">Choose the color theme used throughout Personal AI.</p>
               </div>
               <select id="themeMode">
+                <option value="system" data-i18n="system">System</option>
                 <option value="dark" data-i18n="dark">Dark</option>
                 <option value="light" data-i18n="light">Light</option>
               </select>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="accentColor" data-i18n="accentColor">Accent color</label>
+                <p data-i18n="accentColorDescription">Choose the highlight color used throughout Personal AI.</p>
+              </div>
+              <select id="accentColor">
+                <option value="rose" data-i18n="rose">Rose</option>
+                <option value="blue" data-i18n="blue">Blue</option>
+                <option value="purple" data-i18n="purple">Purple</option>
+                <option value="green" data-i18n="green">Green</option>
+              </select>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="compactInterface" data-i18n="compactInterface">Compact interface</label>
+                <p data-i18n="compactInterfaceDescription">Use tighter spacing to fit more content on screen.</p>
+              </div>
+              <input id="compactInterface" type="checkbox">
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="animationsEnabled" data-i18n="animations">Animations</label>
+                <p data-i18n="animationsDescription">Enable interface animations.</p>
+              </div>
+              <input id="animationsEnabled" type="checkbox" checked>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="reduceMotion" data-i18n="reduceMotion">Reduce motion</label>
+                <p data-i18n="reduceMotionDescription">Minimize movement and transitions. This overrides Animations.</p>
+              </div>
+              <input id="reduceMotion" type="checkbox">
             </div>
             <div class="preference-card">
               <div>
@@ -224,6 +271,75 @@
                 <p data-i18n="relaunchAfterUpdateDescription">Automatically reopen Personal AI when the update finishes. On by default.</p>
               </div>
               <input id="autoRelaunchAfterUpdate" type="checkbox" checked>
+            </div>
+          </section>
+
+          <section id="privacySettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="privacySettingsTab" hidden>
+            <span class="eyebrow">LOCAL DATA</span>
+            <h3 data-i18n="privacySecurity">Privacy &amp; security</h3>
+            <p class="modal-description" data-i18n="privacyDescription">Control how conversations and local app data are stored on this PC.</p>
+            <div class="preference-card">
+              <div>
+                <label for="saveChatHistory" data-i18n="saveChatHistory">Save chat history</label>
+                <p data-i18n="saveChatHistoryDescription">Save conversations between sessions. Turning this off stops loading and saving history, but does not erase existing files.</p>
+              </div>
+              <input id="saveChatHistory" type="checkbox" checked>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="historyRetention" data-i18n="historyRetention">Automatically delete chat history</label>
+                <p data-i18n="historyRetentionDescription">Delete conversations older than the selected period when the app opens.</p>
+              </div>
+              <select id="historyRetention">
+                <option value="off" data-i18n="disabled">Off</option>
+                <option value="7" data-i18n="days7">7 days</option>
+                <option value="30" data-i18n="days30">30 days</option>
+                <option value="90" data-i18n="days90">90 days</option>
+                <option value="365" data-i18n="days365">1 year</option>
+              </select>
+            </div>
+            <div class="preference-card">
+              <div>
+                <strong data-i18n="clearAllHistory">Clear all chat history</strong>
+                <p data-i18n="clearAllHistoryDescription">Permanently delete all saved conversations.</p>
+              </div>
+              <button id="clearAllHistory" class="secondary-button" type="button" data-i18n="clearButton">Clear history</button>
+            </div>
+            <div class="preference-card">
+              <div>
+                <label for="allowDiagnosticData" data-i18n="diagnosticData">Allow diagnostic data</label>
+                <p data-i18n="diagnosticDataUnavailable">External diagnostic sharing is not configured. Personal AI currently sends no crash or performance telemetry.</p>
+              </div>
+              <input id="allowDiagnosticData" type="checkbox" disabled aria-describedby="diagnosticDataNote">
+            </div>
+            <p id="diagnosticDataNote" class="field-help" data-i18n="diagnosticDataUnavailable">External diagnostic sharing is not configured. Personal AI currently sends no crash or performance telemetry.</p>
+            <div class="preference-card">
+              <div>
+                <label for="appLockEnabled" data-i18n="appLock">App lock</label>
+                <p data-i18n="appLockDescription">Require a 4–6 digit PIN to unlock Personal AI when it starts.</p>
+              </div>
+              <input id="appLockEnabled" type="checkbox">
+            </div>
+            <label for="appLockPin" data-i18n="setAppPin">Set or change app PIN</label>
+            <input id="appLockPin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" placeholder="4–6 numbers; leave blank to keep the current PIN" data-i18n-placeholder="appLockPlaceholder">
+            <div class="field-help" data-i18n="appLockNote">Forgotten PINs cannot be reset in the app. You may need to remove local app data. This is a convenience lock, not Windows account security.</div>
+            <div class="preference-card">
+              <div>
+                <label for="confirmDestructiveActions" data-i18n="confirmDestructive">Confirm destructive actions</label>
+                <p data-i18n="confirmDestructiveDescription">Ask before deleting conversations or other important data.</p>
+              </div>
+              <input id="confirmDestructiveActions" type="checkbox" checked>
+            </div>
+            <div class="stored-data-card">
+              <div>
+                <strong data-i18n="manageStoredData">Manage stored data</strong>
+                <p id="storedDataSummary" class="field-help" data-i18n="storedDataLoading">Loading local storage information…</p>
+                <code id="storedDataPath"></code>
+              </div>
+              <div class="stored-data-actions">
+                <button id="refreshStoredData" class="secondary-button" type="button" data-i18n="refreshData">Refresh</button>
+                <button id="openStoredData" class="secondary-button" type="button" data-i18n="openDataFolder">Open data folder</button>
+              </div>
             </div>
           </section>
 
