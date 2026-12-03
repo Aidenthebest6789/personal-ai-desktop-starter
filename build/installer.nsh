@@ -31,7 +31,7 @@
     ${if} $9 != 0
       System::Call '*$R1(&i4 .r2, &i4 .r3, &i4 .r4, &i4 .r5, &i4 .r6, &i4 .r7, &i4 .r8)'
       IntOp $0 $7 + $6
-      IntOp $1 $5 + 1
+      StrCpy $1 $5
     ${else}
       StrCpy $0 0
       StrCpy $1 1
