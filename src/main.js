@@ -1,6 +1,7 @@
 
 const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require("electron");
 const { autoUpdater } = require("electron-updater");
+const fs = require("node:fs");
 const path = require("path");
 const { createStorage } = require("./storage");
 const { getUpdateCheckStatus } = require("./update-status");
@@ -22,6 +23,16 @@ const DEFAULT_MODEL = "openai/gpt-oss-120b";
 function sendUpdateStatus(status) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("updates:status", status);
+  }
+}
+
+function writeUpdaterLog(level, message) {
+  const logFile = path.join(app.getPath("userData"), "updater.log");
+  const line = `${new Date().toISOString()} [${level}] ${String(message)}\n`;
+  try {
+    fs.appendFileSync(logFile, line, "utf8");
+  } catch (error) {
+    console.error(`Could not write updater log to ${logFile}.`, error);
   }
 }
 
@@ -98,6 +109,12 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  autoUpdater.logger = {
+    info: message => writeUpdaterLog("INFO", message),
+    warn: message => writeUpdaterLog("WARN", message),
+    error: message => writeUpdaterLog("ERROR", message)
+  };
+
   ipcMain.handle("app:version", () => app.getVersion());
   ipcMain.handle("updates:startup-result", () => storage.consumeUpdateResult(app.getVersion()));
   ipcMain.handle("updates:check", async () => {
@@ -141,6 +158,7 @@ app.whenReady().then(() => {
     if (!app.isPackaged) throw new Error("Install the app to apply updates.");
     if (!downloadedUpdateVersion) throw new Error("Download an update before installing it.");
     await storage.recordPendingUpdate(app.getVersion(), downloadedUpdateVersion);
+    autoUpdater.logger.info("Requesting update install with isSilent=true, isForceRunAfter=true; expected NSIS args: --updated /S --force-run.");
     autoUpdater.quitAndInstall(true, true);
     return true;
   });
