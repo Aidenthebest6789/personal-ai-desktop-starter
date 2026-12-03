@@ -258,6 +258,8 @@ function hasUnsavedSettings() {
     $("autoRelaunchAfterUpdate").checked !== savedSettings.autoRelaunchAfterUpdate ||
     $("familyFriendlyMode").checked !== savedSettings.familyFriendlyMode ||
     $("useHardwareAcceleration").checked !== savedSettings.useHardwareAcceleration ||
+    $("createDesktopShortcut").checked !== savedSettings.createDesktopShortcut ||
+    $("createStartMenuShortcut").checked !== savedSettings.createStartMenuShortcut ||
     $("themeMode").value !== savedSettings.theme;
 }
 
@@ -277,6 +279,8 @@ async function refreshSettings() {
     autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
     familyFriendlyMode: settings.familyFriendlyMode,
     useHardwareAcceleration: settings.useHardwareAcceleration,
+    createDesktopShortcut: settings.createDesktopShortcut,
+    createStartMenuShortcut: settings.createStartMenuShortcut,
     theme: settings.theme
   };
   applyTheme(settings.theme);
@@ -290,6 +294,8 @@ async function refreshSettings() {
   $("autoRelaunchAfterUpdate").checked = settings.autoRelaunchAfterUpdate;
   $("familyFriendlyMode").checked = settings.familyFriendlyMode;
   $("useHardwareAcceleration").checked = settings.useHardwareAcceleration;
+  $("createDesktopShortcut").checked = settings.createDesktopShortcut;
+  $("createStartMenuShortcut").checked = settings.createStartMenuShortcut;
   $("themeMode").value = settings.theme;
   $("graphicsRestartNotice").hidden = !settings.hardwareAccelerationRestartRequired;
   $("apiKey").value = "";
@@ -646,6 +652,8 @@ $("apiKey").addEventListener("input", updateSaveBar);
 $("autoRelaunchAfterUpdate").addEventListener("change", updateSaveBar);
 $("familyFriendlyMode").addEventListener("change", updateSaveBar);
 $("useHardwareAcceleration").addEventListener("change", updateSaveBar);
+$("createDesktopShortcut").addEventListener("change", updateSaveBar);
+$("createStartMenuShortcut").addEventListener("change", updateSaveBar);
 $("themeMode").addEventListener("change", () => {
   applyTheme($("themeMode").value);
   updateSaveBar();
@@ -661,6 +669,8 @@ $("saveSettings").addEventListener("click", async () => {
       autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked,
       familyFriendlyMode: $("familyFriendlyMode").checked,
       useHardwareAcceleration: $("useHardwareAcceleration").checked,
+      createDesktopShortcut: $("createDesktopShortcut").checked,
+      createStartMenuShortcut: $("createStartMenuShortcut").checked,
       theme: $("themeMode").value
     });
     await refreshSettings();

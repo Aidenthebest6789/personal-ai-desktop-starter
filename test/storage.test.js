@@ -5,7 +5,10 @@ const path = require("node:path");
 const test = require("node:test");
 const { createStorage, DEFAULT_MODEL } = require("../src/storage");
 
-function createTestStorage(t, available = true) {
+function createTestStorage(t, available = true, shortcutDefaults = {
+  createDesktopShortcut: true,
+  createStartMenuShortcut: true
+}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "personal-ai-storage-"));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
@@ -18,7 +21,15 @@ function createTestStorage(t, available = true) {
       return text.slice("encrypted:".length);
     }
   };
-  return { storage: createStorage({ userDataPath: () => directory, safeStorage }), directory };
+  return {
+    storage: createStorage({
+      userDataPath: () => directory,
+      safeStorage,
+      getShortcutDefaults: () => shortcutDefaults
+    }),
+    directory,
+    safeStorage
+  };
 }
 
 test("settings and encrypted API key survive a new storage instance", async t => {
@@ -49,6 +60,8 @@ test("settings and encrypted API key survive a new storage instance", async t =>
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
     useHardwareAcceleration: true,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
     theme: "dark"
   });
 });
@@ -65,6 +78,8 @@ test("blank key preserves the existing encrypted key while updating the model", 
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
     useHardwareAcceleration: true,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
     theme: "dark"
   });
 });
@@ -82,6 +97,8 @@ test("overlapping settings saves preserve a newly saved key", async t => {
     autoRelaunchAfterUpdate: true,
     familyFriendlyMode: true,
     useHardwareAcceleration: true,
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true,
     theme: "dark"
   });
 });
@@ -149,6 +166,38 @@ test("theme defaults to dark and persists light mode", async t => {
   assert.equal((await storage.readSettings()).theme, "light");
 });
 
+test("shortcut defaults reflect installer choices and saved preferences survive reopening", async t => {
+  const { storage, directory, safeStorage } = createTestStorage(t, true, {
+    createDesktopShortcut: false,
+    createStartMenuShortcut: true
+  });
+  fs.writeFileSync(
+    path.join(directory, "settings.json"),
+    JSON.stringify({ model: "vendor/model" }),
+    "utf8"
+  );
+  const installedSettings = await storage.readSettings();
+  assert.equal(installedSettings.createDesktopShortcut, false);
+  assert.equal(installedSettings.createStartMenuShortcut, true);
+
+  await storage.saveSettings({
+    apiKey: "",
+    createDesktopShortcut: true,
+    createStartMenuShortcut: false
+  });
+  const reopened = createStorage({
+    userDataPath: () => directory,
+    safeStorage,
+    getShortcutDefaults: () => ({
+      createDesktopShortcut: false,
+      createStartMenuShortcut: true
+    })
+  });
+  const savedSettings = await reopened.readSettings();
+  assert.equal(savedSettings.createDesktopShortcut, true);
+  assert.equal(savedSettings.createStartMenuShortcut, false);
+});
+
 test("invalid saved theme fails instead of silently choosing a theme", async t => {
   const { storage, directory } = createTestStorage(t);
   const settingsFile = path.join(directory, "settings.json");
@@ -162,6 +211,15 @@ test("update relaunch setting rejects invalid values without writing", async t =
   await assert.rejects(
     storage.saveSettings({ apiKey: "", autoRelaunchAfterUpdate: "yes" }),
     /must be a boolean/
+  );
+  assert.equal(fs.existsSync(path.join(directory, "settings.json")), false);
+});
+
+test("shortcut settings reject invalid values without writing", async t => {
+  const { storage, directory } = createTestStorage(t);
+  await assert.rejects(
+    storage.saveSettings({ apiKey: "", createDesktopShortcut: "yes" }),
+    /desktop shortcut setting must be a boolean/
   );
   assert.equal(fs.existsSync(path.join(directory, "settings.json")), false);
 });

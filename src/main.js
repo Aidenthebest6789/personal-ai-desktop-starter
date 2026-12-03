@@ -1,11 +1,12 @@
 
-const { app, BrowserWindow, dialog, ipcMain, safeStorage } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } = require("electron");
 const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
 const path = require("path");
 const { buildChatMessages } = require("./chat-policy");
 const { createStorage } = require("./storage");
 const { getUpdateCheckStatus } = require("./update-status");
+const APP_DISPLAY_NAME = "Personal AI";
 
 if (process.platform === "win32") {
   app.setAppUserModelId("local.personalaidesktop");
@@ -18,9 +19,95 @@ let hardwareAccelerationAtStartup = true;
 autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = false;
 
+function getShortcutPath(location) {
+  const shortcutName = `${APP_DISPLAY_NAME}.lnk`;
+  if (location === "desktop") {
+    return path.join(app.getPath("desktop"), shortcutName);
+  }
+  if (location === "startMenu") {
+    return path.join(
+      app.getPath("appData"),
+      "Microsoft",
+      "Windows",
+      "Start Menu",
+      "Programs",
+      APP_DISPLAY_NAME,
+      shortcutName
+    );
+  }
+  throw new Error("Unknown shortcut location.");
+}
+
+function getShortcutDefaults() {
+  if (process.platform !== "win32" || !app.isPackaged) {
+    return { createDesktopShortcut: true, createStartMenuShortcut: true };
+  }
+  return {
+    createDesktopShortcut: fs.existsSync(getShortcutPath("desktop")),
+    createStartMenuShortcut: fs.existsSync(getShortcutPath("startMenu"))
+  };
+}
+
+async function setShortcut(location, enabled) {
+  if (process.platform !== "win32" || !app.isPackaged) {
+    throw new Error("Shortcut changes are only available in the installed Windows app.");
+  }
+
+  const shortcutPath = getShortcutPath(location);
+  if (!enabled) {
+    try {
+      await fs.promises.unlink(shortcutPath);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        throw new Error(`Could not remove shortcut ${shortcutPath}: ${error.message}`, { cause: error });
+      }
+    }
+
+    if (location === "startMenu") {
+      try {
+        await fs.promises.rmdir(path.dirname(shortcutPath));
+      } catch (error) {
+        if (error.code !== "ENOENT" && error.code !== "ENOTEMPTY") {
+          throw new Error(`Could not clean up the Start menu shortcut folder: ${error.message}`, { cause: error });
+        }
+      }
+    }
+    return;
+  }
+
+  await fs.promises.mkdir(path.dirname(shortcutPath), { recursive: true });
+  const operation = fs.existsSync(shortcutPath) ? "replace" : "create";
+  const written = shell.writeShortcutLink(shortcutPath, operation, {
+    target: app.getPath("exe"),
+    description: "Personal AI",
+    icon: app.getPath("exe"),
+    iconIndex: 0
+  });
+  if (!written) throw new Error(`Windows could not create shortcut ${shortcutPath}.`);
+}
+
+async function applyShortcutPreferences(settings) {
+  await setShortcut("desktop", settings.createDesktopShortcut);
+  await setShortcut("startMenu", settings.createStartMenuShortcut);
+}
+
+function getPersistablePreferences(settings) {
+  return {
+    apiKey: "",
+    model: settings.model,
+    autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
+    familyFriendlyMode: settings.familyFriendlyMode,
+    useHardwareAcceleration: settings.useHardwareAcceleration,
+    createDesktopShortcut: settings.createDesktopShortcut,
+    createStartMenuShortcut: settings.createStartMenuShortcut,
+    theme: settings.theme
+  };
+}
+
 const storage = createStorage({
   userDataPath: () => app.getPath("userData"),
-  safeStorage
+  safeStorage,
+  getShortcutDefaults
 });
 
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
@@ -238,6 +325,8 @@ app.whenReady().then(() => {
       autoRelaunchAfterUpdate: s.autoRelaunchAfterUpdate,
       familyFriendlyMode: s.familyFriendlyMode,
       useHardwareAcceleration: s.useHardwareAcceleration,
+      createDesktopShortcut: s.createDesktopShortcut,
+      createStartMenuShortcut: s.createStartMenuShortcut,
       theme: s.theme,
       hardwareAccelerationRestartRequired: s.useHardwareAcceleration !== hardwareAccelerationAtStartup,
       provider: "Groq"
@@ -245,12 +334,43 @@ app.whenReady().then(() => {
   });
 
   // Save settings
-  ipcMain.handle("settings:save", (_event, settings) => {
-    return storage.saveSettings({
+  ipcMain.handle("settings:save", async (_event, settings) => {
+    const previousSettings = await storage.readSettings();
+    const savedSettings = await storage.saveSettings({
       ...settings,
       baseUrl: GROQ_BASE_URL,
       model: settings.model || DEFAULT_MODEL
     });
+    if (!app.isPackaged || process.platform !== "win32") return savedSettings;
+
+    try {
+      await applyShortcutPreferences(savedSettings);
+    } catch (error) {
+      const rollbackErrors = [];
+      for (const [location, preference] of [
+        ["desktop", "createDesktopShortcut"],
+        ["startMenu", "createStartMenuShortcut"]
+      ]) {
+        try {
+          await setShortcut(location, previousSettings[preference]);
+        } catch (rollbackError) {
+          rollbackErrors.push(rollbackError);
+        }
+      }
+      try {
+        await storage.saveSettings(getPersistablePreferences(previousSettings));
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError);
+      }
+      if (rollbackErrors.length) {
+        console.error("Could not fully restore shortcut settings after an update failed.", rollbackErrors);
+      }
+      const rollbackMessage = rollbackErrors.length
+        ? " The previous settings could not be fully restored."
+        : " The previous settings were restored.";
+      throw new Error(`Could not apply shortcut preferences: ${error.message}.${rollbackMessage}`, { cause: error });
+    }
+    return savedSettings;
   });
 
   // Send chat message to Groq

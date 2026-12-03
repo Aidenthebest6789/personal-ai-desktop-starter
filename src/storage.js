@@ -9,11 +9,13 @@ const pendingWrites = new Map();
 const BOOLEAN_PREFERENCE_LABELS = {
   autoRelaunchAfterUpdate: "update relaunch",
   familyFriendlyMode: "family-friendly mode",
-  useHardwareAcceleration: "hardware acceleration"
+  useHardwareAcceleration: "hardware acceleration",
+  createDesktopShortcut: "desktop shortcut",
+  createStartMenuShortcut: "Start menu shortcut"
 };
 
-function readBooleanPreference(settings, key) {
-  const value = settings[key] === undefined ? true : settings[key];
+function readBooleanPreference(settings, key, fallback = true) {
+  const value = settings[key] === undefined ? fallback : settings[key];
   if (typeof value !== "boolean") {
     throw new Error(`The saved ${BOOLEAN_PREFERENCE_LABELS[key]} setting has an invalid format.`);
   }
@@ -88,7 +90,14 @@ async function readJsonAfterPendingWrite(file, fallback) {
   return readJson(file, fallback);
 }
 
-function createStorage({ userDataPath, safeStorage }) {
+function createStorage({
+  userDataPath,
+  safeStorage,
+  getShortcutDefaults = () => ({
+    createDesktopShortcut: true,
+    createStartMenuShortcut: true
+  })
+}) {
   const settingsFile = () => path.join(userDataPath(), "settings.json");
   const historyFile = () => path.join(userDataPath(), "history.json");
   const updateResultFile = () => path.join(userDataPath(), "update-result.json");
@@ -98,9 +107,20 @@ function createStorage({ userDataPath, safeStorage }) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       throw new Error("Saved settings have an invalid format.");
     }
+    const shortcutDefaults = getShortcutDefaults();
     const autoRelaunchAfterUpdate = readBooleanPreference(raw, "autoRelaunchAfterUpdate");
     const familyFriendlyMode = readBooleanPreference(raw, "familyFriendlyMode");
     const useHardwareAcceleration = readBooleanPreference(raw, "useHardwareAcceleration");
+    const createDesktopShortcut = readBooleanPreference(
+      raw,
+      "createDesktopShortcut",
+      shortcutDefaults.createDesktopShortcut
+    );
+    const createStartMenuShortcut = readBooleanPreference(
+      raw,
+      "createStartMenuShortcut",
+      shortcutDefaults.createStartMenuShortcut
+    );
     const theme = raw.theme === undefined ? "dark" : raw.theme;
     if (typeof theme !== "string" || !THEME_MODES.has(theme)) {
       throw new Error("The saved color theme setting has an invalid format.");
@@ -128,6 +148,8 @@ function createStorage({ userDataPath, safeStorage }) {
       autoRelaunchAfterUpdate,
       familyFriendlyMode,
       useHardwareAcceleration,
+      createDesktopShortcut,
+      createStartMenuShortcut,
       theme
     };
   }
@@ -165,6 +187,7 @@ function createStorage({ userDataPath, safeStorage }) {
       }
 
       const apiKey = (settings.apiKey || "").trim();
+      const shortcutDefaults = getShortcutDefaults();
       const next = {
         model: typeof settings.model === "string" && settings.model.trim()
           ? settings.model.trim()
@@ -173,6 +196,8 @@ function createStorage({ userDataPath, safeStorage }) {
         autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate ?? current.autoRelaunchAfterUpdate ?? true,
         familyFriendlyMode: settings.familyFriendlyMode ?? current.familyFriendlyMode ?? true,
         useHardwareAcceleration: settings.useHardwareAcceleration ?? current.useHardwareAcceleration ?? true,
+        createDesktopShortcut: settings.createDesktopShortcut ?? current.createDesktopShortcut ?? shortcutDefaults.createDesktopShortcut,
+        createStartMenuShortcut: settings.createStartMenuShortcut ?? current.createStartMenuShortcut ?? shortcutDefaults.createStartMenuShortcut,
         theme: settings.theme ?? current.theme ?? "dark"
       };
 
@@ -196,6 +221,8 @@ function createStorage({ userDataPath, safeStorage }) {
         autoRelaunchAfterUpdate: next.autoRelaunchAfterUpdate,
         familyFriendlyMode: next.familyFriendlyMode,
         useHardwareAcceleration: next.useHardwareAcceleration,
+        createDesktopShortcut: next.createDesktopShortcut,
+        createStartMenuShortcut: next.createStartMenuShortcut,
         theme: next.theme
       };
     });
