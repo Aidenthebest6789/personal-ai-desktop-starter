@@ -15,7 +15,7 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
    git push origin main
    ```
 
-3. Publish a version higher than the latest release. GitHub's latest published release and the current package version are `2.1.3`; use `2.1.4` or higher for the next release:
+3. Check GitHub's latest published release and the version in `package.json`, then publish a higher version. For example, if both are `2.1.3`, use `2.1.4`:
 
    ```powershell
    npm run release -- 2.1.4
@@ -37,11 +37,11 @@ For each later release, use a version higher than both the latest GitHub release
 
 Once a newer release is published, installed copies check on launch and download the update in the background. Open **Settings → About Personal AI** to review **What's new?** and choose **Restart to update** when the download finishes. A version already at the latest release will report that it is up to date. Keep the GitHub repository public so installed copies can check updates without a token.
 
-The installed app checks for updates on launch as well. If your installed copy does not offer the available update, install the current `2.1.3` release once; use in-app updates for later versions.
+The installed app checks for updates on launch as well. If your installed copy does not offer the available update, install the latest release once; use in-app updates for later versions.
 
 ## Test silent updates
 
-Install the `2.1.3` setup manually once so the installed app has the current updater code. Then publish `2.1.4` and launch the app. It checks for and downloads the update automatically; use **Settings → About Personal AI → Restart to update** to apply it silently. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
+Install the previous release setup manually once so the installed app has the current updater code. Then publish a higher version and launch the app. It checks for and downloads the update automatically; use **Settings → About Personal AI → Restart to update** to apply it silently. The app writes updater diagnostics, including the actual installer arguments, to `updater.log` in its `userData` directory.
 
 To test the setup executable directly from the folder containing it:
 
