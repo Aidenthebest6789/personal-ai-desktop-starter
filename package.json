@@ -51,6 +51,8 @@
       "installerIcon": "src/assets/personal-ai-app-icon.ico",
       "installerHeaderIcon": "src/assets/personal-ai-app-icon.ico",
       "uninstallerIcon": "src/assets/personal-ai-app-icon.ico",
+      "uninstallerSidebar": "src/assets/personal-ai-uninstaller-sidebar.bmp",
+      "uninstallDisplayName": "Personal AI",
       "runAfterFinish": true,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
