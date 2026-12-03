@@ -108,6 +108,10 @@ if (process.platform === "win32") {
 
 autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = false;
+autoUpdater.requestHeaders = {
+  "Cache-Control": "no-cache",
+  "Pragma": "no-cache"
+};
 
 const storage = createStorage({
   userDataPath: () => app.getPath("userData"),

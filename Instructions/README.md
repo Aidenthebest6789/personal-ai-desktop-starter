@@ -18,10 +18,10 @@ Run commands in the VS Code terminal from the `Personal-AI` project folder. The 
 3. Check GitHub's latest published release and the version in `package.json`, then publish a higher version. For example, if both are `2.1.3`, use `2.1.4`:
 
    ```powershell
-   npm run release -- 2.1.9
+   npm run release -- 2.2.2
    ```
 
-The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates at launch by default and download available updates in the background; automatic checks can be disabled in **Settings → General**. Use **Restart to update** under **Settings → About Personal AI** to apply one; users do not need to download and reinstall the setup file for every release. The **Relaunch after updating** option is on by default in **Settings → Configuration** and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
+The downloaded installer is always named `Personal-AI-App-Setup.exe`; the version remains in the app metadata and GitHub release so the updater can detect updates. Installed copies check for updates at launch by default and download available updates in the background; automatic checks can be disabled in **Settings → General**. Manual and automatic checks bypass cached GitHub release metadata. Use **Restart to update** under **Settings → About Personal AI** to apply one; users do not need to download and reinstall the setup file for every release. The **Relaunch after updating** option is on by default in **Settings → Configuration** and controls whether the updated app opens automatically. NSIS app ID, per-user install mode, and uninstall identity must remain stable.
 
 The assisted installer finish page lets users choose whether to launch Personal AI and create desktop and Start menu shortcuts. The uninstaller first offers an optional reason survey. Its Discord webhook is intentionally blank in `build/installer.nsh`; with no webhook configured, answers are not sent and uninstall continues normally. A Discord webhook URL is a secret and can be extracted from a public installer, so do not put a real webhook URL into a distributed build. Use a private server-side relay if you need to collect feedback safely.
 
