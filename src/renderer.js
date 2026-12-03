@@ -1,55 +1,222 @@
+/* ==========================================================================
+   Personal AI - Renderer process
+   --------------------------------------------------------------------------
+    1. Constants & configuration
+    2. DOM helpers
+    3. Application state
+    4. Messages & chat rendering
+    5. Conversations (list, create, open, rename, delete)
+    6. Main view switching & plugins
+    7. Settings (data-driven fields, appearance, tabs, storage info)
+    8. Updates
+    9. Notifications
+   10. Sending messages
+   11. Modals & focus management
+   12. Event wiring
+   13. Startup
+   ========================================================================== */
+
+/* ------------------------------------------------------------------------
+   1. Constants & configuration
+   ------------------------------------------------------------------------ */
+
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const NEW_CHAT_TITLE = "New chat";
+const EMPTY_RESPONSE_TITLE = "The model returned an empty response.";
+
+const UPDATE_CHECK_TIMEOUT_MS = 20000;
+const NOTIFICATION_DURATION_MS = 10000;
+
+const MARKDOWN_LINK_PATTERN = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)]+)\)/g;
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])"
+].join(",");
+
+const WELCOME_SUGGESTIONS = [
+  {
+    glyph: "⌘",
+    prompt: "Help me plan a new software project.",
+    titleKey: "planProject",
+    title: "Plan a project",
+    descriptionKey: "planProjectDescription",
+    description: "Turn an idea into a plan"
+  },
+  {
+    glyph: "⌁",
+    prompt: "Explain a programming concept in simple terms.",
+    titleKey: "learnSomething",
+    title: "Learn something",
+    descriptionKey: "learnSomethingDescription",
+    description: "Get a clear explanation"
+  },
+  {
+    glyph: "⌘",
+    prompt: "Help me debug this code. Ask me to paste it first.",
+    titleKey: "debugCode",
+    title: "Debug code",
+    descriptionKey: "debugCodeDescription",
+    description: "Work through a coding issue"
+  },
+  {
+    glyph: "✧",
+    prompt: "Help me brainstorm useful app ideas.",
+    titleKey: "brainstormIdeas",
+    title: "Brainstorm ideas",
+    descriptionKey: "brainstormIdeasDescription",
+    description: "Explore possibilities"
+  }
+];
+
+const SETTINGS_TABS = [
+  ["generalSettingsTab", "generalSettingsPanel"],
+  ["aiConfigurationSettingsTab", "aiConfigurationSettingsPanel"],
+  ["appearanceSettingsTab", "appearanceSettingsPanel"],
+  ["privacySettingsTab", "privacySettingsPanel"],
+  ["aboutSettingsTab", "aboutSettingsPanel"]
+];
+
+/**
+ * Every simple setting that maps one saved key to one form control.
+ * This single list drives loading, change detection, saving and listeners.
+ *   key      - property name in the saved settings object
+ *   id       - element id of the control
+ *   kind     - "checkbox" | "select" | "text"
+ *   onChange - optional extra work to run when the control changes
+ */
+const SETTINGS_FIELDS = [
+  { key: "launchOnStartup", id: "launchOnStartup", kind: "checkbox" },
+  { key: "autoCheckForUpdates", id: "autoCheckForUpdates", kind: "checkbox" },
+  { key: "confirmBeforeClosing", id: "confirmBeforeClosing", kind: "checkbox" },
+  { key: "saveChatHistory", id: "saveChatHistory", kind: "checkbox" },
+  { key: "historyRetention", id: "historyRetention", kind: "select" },
+  { key: "appLockEnabled", id: "appLockEnabled", kind: "checkbox", onChange: () => updateAppLockPinVisibility() },
+  { key: "confirmDestructiveActions", id: "confirmDestructiveActions", kind: "checkbox" },
+  { key: "compactInterface", id: "compactInterface", kind: "checkbox", onChange: () => previewAppearance() },
+  { key: "animationsEnabled", id: "animationsEnabled", kind: "checkbox", onChange: () => previewAppearance() },
+  { key: "reduceMotion", id: "reduceMotion", kind: "checkbox", onChange: () => previewAppearance() },
+  { key: "accentColor", id: "accentColor", kind: "select", onChange: () => previewAppearance() },
+  { key: "language", id: "language", kind: "select", onChange: () => window.applyLocale($("language").value) },
+  { key: "responseLength", id: "responseLength", kind: "select" },
+  { key: "responsePersonality", id: "responsePersonality", kind: "select", onChange: () => updateCustomPersonalityVisibility() },
+  { key: "customPersonality", id: "customPersonality", kind: "text" },
+  { key: "aiMemoryEnabled", id: "aiMemoryEnabled", kind: "checkbox" },
+  { key: "aiMemory", id: "aiMemory", kind: "text" },
+  { key: "autoRelaunchAfterUpdate", id: "autoRelaunchAfterUpdate", kind: "checkbox" },
+  { key: "familyFriendlyMode", id: "familyFriendlyMode", kind: "checkbox" },
+  { key: "useHardwareAcceleration", id: "useHardwareAcceleration", kind: "checkbox" },
+  { key: "createDesktopShortcut", id: "createDesktopShortcut", kind: "checkbox" },
+  { key: "createStartMenuShortcut", id: "createStartMenuShortcut", kind: "checkbox" },
+  { key: "theme", id: "themeMode", kind: "select", onChange: () => previewAppearance() }
+];
+
+/* ------------------------------------------------------------------------
+   2. DOM helpers
+   ------------------------------------------------------------------------ */
+
 const $ = id => document.getElementById(id);
 const messagesEl = $("messages");
 const promptEl = $("prompt");
-const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+const errorMessage = (error, fallback) => (error && error.message) || fallback;
+
+function readField(field) {
+  const element = $(field.id);
+  return field.kind === "checkbox" ? element.checked : element.value;
+}
+
+function writeField(field, value) {
+  const element = $(field.id);
+  if (field.kind === "checkbox") element.checked = value;
+  else element.value = value;
+}
+
+function isVisible(element) {
+  return !element.hidden && element.getClientRects().length > 0;
+}
+
+function scrollMessagesToBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+/* ------------------------------------------------------------------------
+   3. Application state
+   ------------------------------------------------------------------------ */
+
+// Conversations
 let conversations = [];
 let activeConversationId = null;
 let conversation = [];
 let busy = false;
+
+// Settings & views
 let savedSettings = null;
+let currentMainView = "assistant";
+let applicationInitialized = false;
+
+// Updates & notifications
 let updateAction = null;
 let updateCheckTimer = null;
 let notificationTimer = null;
+
+// Context menu & rename dialog
 let contextMenuConversationId = null;
 let contextMenuTrigger = null;
 let renamingConversationId = null;
-let applicationInitialized = false;
-let currentMainView = "assistant";
-const systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+function setBusy(state) {
+  busy = state;
+  $("sendButton").disabled = state;
+}
+
+/* ------------------------------------------------------------------------
+   4. Messages & chat rendering
+   ------------------------------------------------------------------------ */
+
+// Appends assistant text, turning safe http(s) Markdown links into anchors.
+function appendLinkedText(container, content) {
+  let offset = 0;
+  for (const match of content.matchAll(MARKDOWN_LINK_PATTERN)) {
+    container.append(document.createTextNode(content.slice(offset, match.index)));
+    try {
+      const url = new URL(match[2]);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+        throw new Error("Unsupported link URL.");
+      }
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = match[1];
+      container.append(link);
+    } catch {
+      container.append(document.createTextNode(match[0]));
+    }
+    offset = match.index + match[0].length;
+  }
+  container.append(document.createTextNode(content.slice(offset)));
+}
 
 function createMessageElement(role, content, isError = false) {
   const row = document.createElement("div");
   row.className = `message ${role}`;
+
   const avatar = document.createElement("div");
   avatar.className = "avatar";
+  avatar.setAttribute("aria-hidden", "true");
   avatar.textContent = role === "user" ? "Y" : "✦";
+
   const bubble = document.createElement("div");
   bubble.className = "bubble" + (isError ? " error" : "");
-  if (role === "assistant") {
-    const linkPattern = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)]+)\)/g;
-    let offset = 0;
-    for (const match of content.matchAll(linkPattern)) {
-      bubble.append(document.createTextNode(content.slice(offset, match.index)));
-      try {
-        const url = new URL(match[2]);
-        if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-          throw new Error("Unsupported link URL.");
-        }
-        const link = document.createElement("a");
-        link.href = url.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = match[1];
-        bubble.append(link);
-      } catch {
-        bubble.append(document.createTextNode(match[0]));
-      }
-      offset = match.index + match[0].length;
-    }
-    bubble.append(document.createTextNode(content.slice(offset)));
-  } else {
-    bubble.textContent = content;
-  }
+  if (role === "assistant") appendLinkedText(bubble, content);
+  else bubble.textContent = content;
+
   row.append(avatar, bubble);
   return { row, bubble };
 }
@@ -58,15 +225,58 @@ function addMessage(role, content, isError = false) {
   $("welcome")?.remove();
   const { row, bubble } = createMessageElement(role, content, isError);
   messagesEl.append(row);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  scrollMessagesToBottom();
   return bubble;
+}
+
+function createWelcomeElement() {
+  const welcome = document.createElement("div");
+  welcome.id = "welcome";
+  welcome.className = "welcome";
+
+  const mark = document.createElement("div");
+  mark.className = "welcome-mark";
+  mark.setAttribute("aria-hidden", "true");
+  mark.textContent = "✦";
+
+  const title = document.createElement("h2");
+  title.dataset.i18n = "welcomeTitle";
+  title.textContent = "What can I help you with?";
+
+  const description = document.createElement("p");
+  description.dataset.i18n = "welcomeDescription";
+  description.textContent = "Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.";
+
+  const suggestions = document.createElement("div");
+  suggestions.className = "suggestions";
+  for (const item of WELCOME_SUGGESTIONS) {
+    const button = document.createElement("button");
+    button.className = "suggestion";
+    button.type = "button";
+    button.dataset.prompt = item.prompt;
+
+    const label = document.createElement("span");
+    const heading = document.createElement("b");
+    heading.dataset.i18n = item.titleKey;
+    heading.textContent = item.title;
+    const detail = document.createElement("small");
+    detail.dataset.i18n = item.descriptionKey;
+    detail.textContent = item.description;
+    label.append(heading, detail);
+
+    button.append(`${item.glyph} `, label);
+    suggestions.append(button);
+  }
+
+  welcome.append(mark, title, description, suggestions);
+  return welcome;
 }
 
 function renderHistory(items) {
   conversation = items;
   messagesEl.replaceChildren();
   if (!items.length) {
-    messagesEl.innerHTML = `<div id="welcome" class="welcome"><div class="welcome-mark">✦</div><h2 data-i18n="welcomeTitle">What can I help you with?</h2><p data-i18n="welcomeDescription">Your private AI workspace. Ask a question, brainstorm an idea, or get help with code.</p><div class="suggestions"><button class="suggestion" data-prompt="Help me plan a new software project.">⌘ <span><b data-i18n="planProject">Plan a project</b><small data-i18n="planProjectDescription">Turn an idea into a plan</small></span></button><button class="suggestion" data-prompt="Explain a programming concept in simple terms.">⌁ <span><b data-i18n="learnSomething">Learn something</b><small data-i18n="learnSomethingDescription">Get a clear explanation</small></span></button><button class="suggestion" data-prompt="Help me debug this code. Ask me to paste it first.">⌘ <span><b data-i18n="debugCode">Debug code</b><small data-i18n="debugCodeDescription">Work through a coding issue</small></span></button><button class="suggestion" data-prompt="Help me brainstorm useful app ideas.">✧ <span><b data-i18n="brainstormIdeas">Brainstorm ideas</b><small data-i18n="brainstormIdeasDescription">Explore possibilities</small></span></button></div></div>`;
+    messagesEl.append(createWelcomeElement());
     window.applyLocale(savedSettings?.language || "en");
     return;
   }
@@ -75,14 +285,18 @@ function renderHistory(items) {
     fragment.append(createMessageElement(message.role, message.content).row);
   });
   messagesEl.append(fragment);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+  scrollMessagesToBottom();
 }
+
+/* ------------------------------------------------------------------------
+   5. Conversations
+   ------------------------------------------------------------------------ */
 
 function createConversation() {
   const timestamp = new Date().toISOString();
   return {
     id: crypto.randomUUID(),
-    title: "New chat",
+    title: NEW_CHAT_TITLE,
     createdAt: timestamp,
     updatedAt: timestamp,
     messages: []
@@ -91,7 +305,7 @@ function createConversation() {
 
 function fallbackConversationTitle(text) {
   const firstLine = text.trim().split(/\r?\n/, 1)[0].replace(/\s+/g, " ");
-  if (firstLine.length <= 48) return firstLine || "New chat";
+  if (firstLine.length <= 48) return firstLine || NEW_CHAT_TITLE;
   return `${firstLine.slice(0, 47).trimEnd()}…`;
 }
 
@@ -101,28 +315,28 @@ function sortConversationsByRecent(items = conversations) {
   );
 }
 
+function activeConversation() {
+  return conversations.find(chat => chat.id === activeConversationId);
+}
+
 function renderConversationList() {
   if (!$("conversationContextMenu").classList.contains("hidden")) {
     closeConversationContextMenu();
   }
   const fragment = document.createDocumentFragment();
-  const recent = sortConversationsByRecent();
-  recent.forEach(chat => {
+  sortConversationsByRecent().forEach(chat => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `conversation-item${chat.id === activeConversationId ? " active" : ""}`;
     button.dataset.conversationId = chat.id;
     button.setAttribute("aria-haspopup", "menu");
     button.setAttribute("aria-expanded", "false");
-    button.textContent = chat.title || "New chat";
+    if (chat.id === activeConversationId) button.setAttribute("aria-current", "true");
+    button.textContent = chat.title || NEW_CHAT_TITLE;
     button.title = button.textContent;
     fragment.append(button);
   });
   $("conversationList").replaceChildren(fragment);
-}
-
-function activeConversation() {
-  return conversations.find(chat => chat.id === activeConversationId);
 }
 
 function syncActiveConversation() {
@@ -137,6 +351,224 @@ function syncActiveConversation() {
 async function saveConversations() {
   await window.personalAI.saveHistory(conversations);
 }
+
+function generateConversationTitle(chatId, prompt) {
+  const fallbackTitle = fallbackConversationTitle(prompt);
+  window.personalAI.generateChatTitle(prompt).then(async title => {
+    const chat = conversations.find(item => item.id === chatId);
+    if (!chat || !title || (chat.title !== NEW_CHAT_TITLE && chat.title !== fallbackTitle)) return;
+    chat.title = title;
+    renderConversationList();
+    try {
+      await saveConversations();
+    } catch (error) {
+      console.error("The AI title was generated but could not be saved.", error);
+    }
+  }).catch(error => {
+    console.error("Could not generate an AI conversation title; keeping the prompt-based title.", error);
+  });
+}
+
+function focusConversationListItem(chatId) {
+  const buttons = [...$("conversationList").querySelectorAll("[data-conversation-id]")];
+  const button = buttons.find(item => item.dataset.conversationId === chatId);
+  (button || $("newChat")).focus();
+}
+
+function startNewConversation() {
+  const chat = createConversation();
+  conversations.push(chat);
+  activeConversationId = chat.id;
+  conversation = chat.messages;
+  renderHistory(conversation);
+  renderConversationList();
+  promptEl.focus();
+  saveConversations().catch(error => {
+    showAppNotification({
+      type: "failure",
+      title: "New chat could not be saved",
+      message: errorMessage(error, "Check local chat storage and try again.")
+    });
+  });
+}
+
+function openConversation(chatId) {
+  if (busy) return;
+  const chat = conversations.find(item => item.id === chatId);
+  if (!chat) return;
+  switchMainView("assistant");
+  activeConversationId = chat.id;
+  renderHistory(chat.messages);
+  renderConversationList();
+}
+
+async function deleteConversation(chatId) {
+  const chat = conversations.find(item => item.id === chatId);
+  if (!chat || busy) return;
+  if ((savedSettings?.confirmDestructiveActions ?? true) &&
+    !window.confirm(`Delete "${chat.title || NEW_CHAT_TITLE}"? This cannot be undone.`)) {
+    focusConversationListItem(chatId);
+    return;
+  }
+
+  const previousConversations = conversations;
+  const previousConversationId = activeConversationId;
+  const previousMessages = conversation;
+  const removedActiveConversation = activeConversationId === chatId;
+  setBusy(true);
+  conversations = conversations.filter(item => item.id !== chatId);
+  if (removedActiveConversation) {
+    const replacement = sortConversationsByRecent()[0];
+    activeConversationId = replacement?.id || null;
+    conversation = replacement?.messages || [];
+    renderHistory(conversation);
+  }
+  renderConversationList();
+
+  try {
+    await saveConversations();
+  } catch (error) {
+    conversations = previousConversations;
+    activeConversationId = previousConversationId;
+    conversation = previousMessages;
+    if (removedActiveConversation) renderHistory(conversation);
+    renderConversationList();
+    showAppNotification({
+      type: "failure",
+      title: "Conversation could not be deleted",
+      message: errorMessage(error, "Check local chat storage and try again.")
+    });
+  } finally {
+    setBusy(false);
+  }
+  focusConversationListItem(activeConversationId || "");
+}
+
+async function clearAllChatHistory() {
+  if (busy) return;
+  if ((savedSettings?.confirmDestructiveActions ?? true) &&
+    !window.confirm("Permanently delete all saved conversations? This cannot be undone.")) return;
+  $("clearAllHistory").disabled = true;
+  try {
+    await window.personalAI.clearChatHistory();
+    conversations = [];
+    activeConversationId = null;
+    conversation = [];
+    renderHistory([]);
+    renderConversationList();
+    await refreshStoredDataInfo();
+    showAppNotification({
+      type: "success",
+      title: "Chat history cleared",
+      message: "All saved conversations were permanently deleted."
+    });
+  } catch (error) {
+    showAppNotification({
+      type: "failure",
+      title: "Chat history could not be cleared",
+      message: errorMessage(error, "Check local storage permissions and try again.")
+    });
+  } finally {
+    $("clearAllHistory").disabled = false;
+  }
+}
+
+// ---- Context menu ---------------------------------------------------------
+
+function closeConversationContextMenu(restoreFocus = false) {
+  $("conversationContextMenu").classList.add("hidden");
+  contextMenuConversationId = null;
+  if (contextMenuTrigger?.isConnected) {
+    contextMenuTrigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) contextMenuTrigger.focus();
+  }
+  contextMenuTrigger = null;
+}
+
+function showConversationContextMenu(event, button, position) {
+  event.preventDefault();
+  if (!button) return;
+  closeConversationContextMenu();
+  if (busy) return;
+
+  const menu = $("conversationContextMenu");
+  const rect = button.getBoundingClientRect();
+  const x = position?.x ?? event.clientX;
+  const y = position?.y ?? event.clientY;
+  contextMenuConversationId = button.dataset.conversationId;
+  contextMenuTrigger = button;
+  button.setAttribute("aria-expanded", "true");
+  menu.classList.remove("hidden");
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(Number.isFinite(y) ? y : rect.bottom, window.innerHeight - menu.offsetHeight - 8))}px`;
+  menu.querySelector("[data-conversation-action='rename']").focus();
+}
+
+// ---- Rename dialog --------------------------------------------------------
+
+function setRenameFormDisabled(disabled) {
+  ["saveConversationName", "cancelRenameConversation", "closeRenameConversation", "renameConversationInput"]
+    .forEach(id => { $(id).disabled = disabled; });
+}
+
+function openRenameConversation(chatId) {
+  const chat = conversations.find(item => item.id === chatId);
+  if (!chat || busy) return;
+  renamingConversationId = chat.id;
+  $("renameConversationInput").value = chat.title || NEW_CHAT_TITLE;
+  $("renameConversationError").textContent = "";
+  $("renameConversationModal").classList.remove("hidden");
+  $("renameConversationInput").focus();
+  $("renameConversationInput").select();
+}
+
+function closeRenameConversation() {
+  const chatId = renamingConversationId;
+  $("renameConversationModal").classList.add("hidden");
+  $("renameConversationError").textContent = "";
+  renamingConversationId = null;
+  if (chatId) focusConversationListItem(chatId);
+}
+
+async function submitRenameConversation(event) {
+  event.preventDefault();
+  const chat = conversations.find(item => item.id === renamingConversationId);
+  const title = $("renameConversationInput").value.trim();
+  if (!chat || !title) {
+    $("renameConversationError").textContent = title ? "This conversation is no longer available." : "Enter a conversation name.";
+    $("renameConversationInput").focus();
+    return;
+  }
+  if (title === chat.title) {
+    closeRenameConversation();
+    return;
+  }
+
+  const previousConversations = conversations;
+  const timestamp = new Date().toISOString();
+  conversations = conversations.map(item =>
+    item.id === chat.id ? { ...item, title, updatedAt: timestamp } : item
+  );
+  renderConversationList();
+  setBusy(true);
+  setRenameFormDisabled(true);
+  try {
+    await saveConversations();
+    closeRenameConversation();
+  } catch (error) {
+    conversations = previousConversations;
+    renderConversationList();
+    $("renameConversationError").textContent = errorMessage(error, "The conversation name could not be saved.");
+    $("renameConversationInput").focus();
+  } finally {
+    setBusy(false);
+    setRenameFormDisabled(false);
+  }
+}
+
+/* ------------------------------------------------------------------------
+   6. Main view switching & plugins
+   ------------------------------------------------------------------------ */
 
 function updateMainViewChrome() {
   const pluginsActive = currentMainView === "plugins";
@@ -202,226 +634,50 @@ async function refreshDuckDuckGoPluginStatus() {
       installed: false,
       enabled: false,
       active: false,
-      error: error.message || "Plugin status could not be loaded."
+      error: errorMessage(error, "Plugin status could not be loaded.")
     });
   }
 }
 
-function generateConversationTitle(chatId, prompt) {
-  const fallbackTitle = fallbackConversationTitle(prompt);
-  window.personalAI.generateChatTitle(prompt).then(async title => {
-    const chat = conversations.find(item => item.id === chatId);
-    if (!chat || !title || (chat.title !== "New chat" && chat.title !== fallbackTitle)) return;
-    chat.title = title;
-    renderConversationList();
-    try {
-      await saveConversations();
-    } catch (error) {
-      console.error("The AI title was generated but could not be saved.", error);
-    }
-  }).catch(error => {
-    console.error("Could not generate an AI conversation title; keeping the prompt-based title.", error);
-  });
-}
-
-function closeConversationContextMenu(restoreFocus = false) {
-  $("conversationContextMenu").classList.add("hidden");
-  contextMenuConversationId = null;
-  if (contextMenuTrigger?.isConnected) {
-    contextMenuTrigger.setAttribute("aria-expanded", "false");
-    if (restoreFocus) contextMenuTrigger.focus();
-  }
-  contextMenuTrigger = null;
-}
-
-function showConversationContextMenu(event, button, position) {
-  event.preventDefault();
-  if (!button) return;
-  closeConversationContextMenu();
-  if (busy) return;
-
-  const menu = $("conversationContextMenu");
-  const rect = button.getBoundingClientRect();
-  const x = position?.x ?? event.clientX;
-  const y = position?.y ?? event.clientY;
-  contextMenuConversationId = button.dataset.conversationId;
-  contextMenuTrigger = button;
-  button.setAttribute("aria-expanded", "true");
-  menu.classList.remove("hidden");
-  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
-  menu.style.top = `${Math.max(8, Math.min(Number.isFinite(y) ? y : rect.bottom, window.innerHeight - menu.offsetHeight - 8))}px`;
-  menu.querySelector("[data-conversation-action='rename']").focus();
-}
-
-function focusConversationListItem(chatId) {
-  const buttons = [...$("conversationList").querySelectorAll("[data-conversation-id]")];
-  const button = buttons.find(item => item.dataset.conversationId === chatId);
-  (button || $("newChat")).focus();
-}
-
-function openRenameConversation(chatId) {
-  const chat = conversations.find(item => item.id === chatId);
-  if (!chat || busy) return;
-  renamingConversationId = chat.id;
-  $("renameConversationInput").value = chat.title || "New chat";
-  $("renameConversationError").textContent = "";
-  $("renameConversationModal").classList.remove("hidden");
-  $("renameConversationInput").focus();
-  $("renameConversationInput").select();
-}
-
-function closeRenameConversation() {
-  const chatId = renamingConversationId;
-  $("renameConversationModal").classList.add("hidden");
-  $("renameConversationError").textContent = "";
-  renamingConversationId = null;
-  if (chatId) focusConversationListItem(chatId);
-}
-
-async function deleteConversation(chatId) {
-  const chat = conversations.find(item => item.id === chatId);
-  if (!chat || busy) return;
-  if ((savedSettings?.confirmDestructiveActions ?? true) &&
-    !window.confirm(`Delete "${chat.title || "New chat"}"? This cannot be undone.`)) {
-    focusConversationListItem(chatId);
-    return;
-  }
-
-  const previousConversations = conversations;
-  const previousConversationId = activeConversationId;
-  const previousMessages = conversation;
-  const removedActiveConversation = activeConversationId === chatId;
-  busy = true;
-  $("sendButton").disabled = true;
-  conversations = conversations.filter(item => item.id !== chatId);
-  if (removedActiveConversation) {
-    const replacement = sortConversationsByRecent()[0];
-    activeConversationId = replacement?.id || null;
-    conversation = replacement?.messages || [];
-    renderHistory(conversation);
-  }
-  renderConversationList();
-
+async function handleDuckDuckGoToggle(event) {
+  const toggle = event.currentTarget;
+  const enabled = toggle.checked;
+  toggle.disabled = true;
+  $("duckDuckGoPluginStatus").textContent = enabled
+    ? "Installing DuckDuckGo Search locally…"
+    : "Uninstalling DuckDuckGo Search…";
   try {
-    await saveConversations();
+    const status = await window.personalAI.setDuckDuckGoPluginEnabled(enabled);
+    renderDuckDuckGoPluginStatus(status);
+    showAppNotification({
+      type: "success",
+      title: enabled ? "DuckDuckGo Search installed" : "DuckDuckGo Search uninstalled",
+      message: enabled
+        ? "The plugin is installed and enabled. Restart Personal AI to activate web search."
+        : "The plugin has been disabled and removed. It is no longer available to the assistant."
+    });
   } catch (error) {
-    conversations = previousConversations;
-    activeConversationId = previousConversationId;
-    conversation = previousMessages;
-    if (removedActiveConversation) renderHistory(conversation);
-    renderConversationList();
+    toggle.checked = !enabled;
+    $("duckDuckGoInstallBadge").textContent = enabled ? "Installation failed" : "Removal failed";
+    $("duckDuckGoInstallBadge").classList.remove("enabled");
+    $("duckDuckGoInstallBadge").classList.add("error");
+    $("duckDuckGoPluginHint").textContent = errorMessage(error, "The plugin could not be installed.");
+    $("duckDuckGoPluginStatus").textContent = errorMessage(error, "The plugin state could not be changed.");
     showAppNotification({
       type: "failure",
-      title: "Conversation could not be deleted",
-      message: error.message || "Check local chat storage and try again."
+      title: enabled ? "Plugin installation failed" : "Plugin could not be removed",
+      message: errorMessage(error, "DuckDuckGo Search was not changed.")
     });
   } finally {
-    busy = false;
-    $("sendButton").disabled = false;
-  }
-  focusConversationListItem(activeConversationId || "");
-}
-
-function startNewConversation() {
-  const chat = createConversation();
-  conversations.push(chat);
-  activeConversationId = chat.id;
-  conversation = chat.messages;
-  renderHistory(conversation);
-  renderConversationList();
-  promptEl.focus();
-  saveConversations().catch(error => {
-    showAppNotification({
-      type: "failure",
-      title: "New chat could not be saved",
-      message: error.message || "Check local chat storage and try again."
-    });
-  });
-}
-
-function openConversation(chatId) {
-  if (busy) return;
-  const chat = conversations.find(item => item.id === chatId);
-  if (!chat) return;
-  switchMainView("assistant");
-  activeConversationId = chat.id;
-  renderHistory(chat.messages);
-  renderConversationList();
-}
-
-function hasUnsavedSettings() {
-  if (!savedSettings) return false;
-  const model = $("modelInput").value.trim() || DEFAULT_MODEL;
-  return model !== savedSettings.model ||
-    Boolean($("apiKey").value.trim()) ||
-    $("launchOnStartup").checked !== savedSettings.launchOnStartup ||
-    $("autoCheckForUpdates").checked !== savedSettings.autoCheckForUpdates ||
-    $("confirmBeforeClosing").checked !== savedSettings.confirmBeforeClosing ||
-    $("saveChatHistory").checked !== savedSettings.saveChatHistory ||
-    $("historyRetention").value !== savedSettings.historyRetention ||
-    $("appLockEnabled").checked !== savedSettings.appLockEnabled ||
-    Boolean($("appLockPin").value) ||
-    $("confirmDestructiveActions").checked !== savedSettings.confirmDestructiveActions ||
-    $("compactInterface").checked !== savedSettings.compactInterface ||
-    $("animationsEnabled").checked !== savedSettings.animationsEnabled ||
-    $("reduceMotion").checked !== savedSettings.reduceMotion ||
-    $("language").value !== savedSettings.language ||
-    $("responseLength").value !== savedSettings.responseLength ||
-    $("responsePersonality").value !== savedSettings.responsePersonality ||
-    $("customPersonality").value !== savedSettings.customPersonality ||
-    $("aiMemoryEnabled").checked !== savedSettings.aiMemoryEnabled ||
-    $("aiMemory").value !== savedSettings.aiMemory ||
-    $("autoRelaunchAfterUpdate").checked !== savedSettings.autoRelaunchAfterUpdate ||
-    $("familyFriendlyMode").checked !== savedSettings.familyFriendlyMode ||
-    $("useHardwareAcceleration").checked !== savedSettings.useHardwareAcceleration ||
-    $("createDesktopShortcut").checked !== savedSettings.createDesktopShortcut ||
-    $("createStartMenuShortcut").checked !== savedSettings.createStartMenuShortcut ||
-    $("themeMode").value !== savedSettings.theme;
-}
-
-function updateCustomPersonalityVisibility() {
-  const visible = $("responsePersonality").value === "custom";
-  $("customPersonalityLabel").hidden = !visible;
-  $("customPersonality").hidden = !visible;
-}
-
-function updateAppLockPinVisibility() {
-  const visible = $("appLockEnabled").checked;
-  $("appLockPin").hidden = !visible;
-  $("appLockPin").previousElementSibling.hidden = !visible;
-}
-
-function formatBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-async function refreshStoredDataInfo() {
-  $("storedDataSummary").textContent = "Loading local storage information…";
-  try {
-    const info = await window.personalAI.getStoredDataInfo();
-    $("storedDataSummary").textContent =
-      `${info.conversationCount} saved conversations · ${formatBytes(info.totalBytes)} used`;
-    $("storedDataPath").textContent = info.directory;
-  } catch (error) {
-    $("storedDataSummary").textContent =
-      error.message || "Local storage information is unavailable.";
+    toggle.disabled = false;
   }
 }
 
-function selectModel(model) {
-  const select = $("modelInput");
-  select.querySelector("[data-legacy-model]")?.remove();
-  if (![...select.options].some(option => option.value === model)) {
-    const option = document.createElement("option");
-    option.value = model;
-    option.textContent = `Saved model: ${model}`;
-    option.dataset.legacyModel = "true";
-    select.append(option);
-  }
-  select.value = model;
-}
+/* ------------------------------------------------------------------------
+   7. Settings
+   ------------------------------------------------------------------------ */
+
+// ---- Appearance -----------------------------------------------------------
 
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme === "system"
@@ -447,126 +703,112 @@ function previewAppearance() {
   });
 }
 
-systemThemeQuery.addEventListener("change", () => {
-  if ($("themeMode").value === "system" || savedSettings?.theme === "system") {
-    applyTheme("system");
-  }
-});
+// ---- Form state -----------------------------------------------------------
+
+function hasUnsavedSettings() {
+  if (!savedSettings) return false;
+  const model = $("modelInput").value.trim() || DEFAULT_MODEL;
+  if (model !== savedSettings.model) return true;
+  if ($("apiKey").value.trim()) return true;
+  if ($("appLockPin").value) return true;
+  return SETTINGS_FIELDS.some(field => readField(field) !== savedSettings[field.key]);
+}
 
 function updateSaveBar() {
   $("saveSettingsBar").classList.toggle("hidden", !hasUnsavedSettings());
 }
 
-async function clearAllChatHistory() {
-  if (busy) return;
-  if ((savedSettings?.confirmDestructiveActions ?? true) &&
-    !window.confirm("Permanently delete all saved conversations? This cannot be undone.")) return;
-  $("clearAllHistory").disabled = true;
-  try {
-    await window.personalAI.clearChatHistory();
-    conversations = [];
-    activeConversationId = null;
-    conversation = [];
-    renderHistory([]);
-    renderConversationList();
-    await refreshStoredDataInfo();
-    showAppNotification({
-      type: "success",
-      title: "Chat history cleared",
-      message: "All saved conversations were permanently deleted."
-    });
-  } catch (error) {
-    showAppNotification({
-      type: "failure",
-      title: "Chat history could not be cleared",
-      message: error.message || "Check local storage permissions and try again."
-    });
-  } finally {
-    $("clearAllHistory").disabled = false;
+function updateCustomPersonalityVisibility() {
+  const visible = $("responsePersonality").value === "custom";
+  $("customPersonalityLabel").hidden = !visible;
+  $("customPersonality").hidden = !visible;
+}
+
+function updateAppLockPinVisibility() {
+  const visible = $("appLockEnabled").checked;
+  $("appLockPin").hidden = !visible;
+  $("appLockPin").previousElementSibling.hidden = !visible;
+}
+
+function selectModel(model) {
+  const select = $("modelInput");
+  select.querySelector("[data-legacy-model]")?.remove();
+  if (![...select.options].some(option => option.value === model)) {
+    const option = document.createElement("option");
+    option.value = model;
+    option.textContent = `Saved model: ${model}`;
+    option.dataset.legacyModel = "true";
+    select.append(option);
   }
+  select.value = model;
+}
+
+function collectSettingsPayload() {
+  const payload = {
+    apiKey: $("apiKey").value,
+    model: $("modelInput").value,
+    appLockPin: $("appLockPin").value
+  };
+  SETTINGS_FIELDS.forEach(field => {
+    payload[field.key] = readField(field);
+  });
+  return payload;
 }
 
 async function refreshSettings() {
   const settings = await window.personalAI.getSettings();
+
   savedSettings = {
     model: settings.model,
     hasApiKey: settings.hasApiKey,
-    launchOnStartup: settings.launchOnStartup,
-    autoCheckForUpdates: settings.autoCheckForUpdates,
-    confirmBeforeClosing: settings.confirmBeforeClosing,
-    saveChatHistory: settings.saveChatHistory,
-    historyRetention: settings.historyRetention,
-    appLockEnabled: settings.appLockEnabled,
-    hasAppLockPin: settings.hasAppLockPin,
-    confirmDestructiveActions: settings.confirmDestructiveActions,
-    compactInterface: settings.compactInterface,
-    animationsEnabled: settings.animationsEnabled,
-    reduceMotion: settings.reduceMotion,
-    language: settings.language,
-    responseLength: settings.responseLength,
-    responsePersonality: settings.responsePersonality,
-    customPersonality: settings.customPersonality,
-    accentColor: settings.accentColor,
-    aiMemoryEnabled: settings.aiMemoryEnabled,
-    aiMemory: settings.aiMemory,
-    autoRelaunchAfterUpdate: settings.autoRelaunchAfterUpdate,
-    familyFriendlyMode: settings.familyFriendlyMode,
-    useHardwareAcceleration: settings.useHardwareAcceleration,
-    createDesktopShortcut: settings.createDesktopShortcut,
-    createStartMenuShortcut: settings.createStartMenuShortcut,
-    theme: settings.theme
+    hasAppLockPin: settings.hasAppLockPin
   };
+  SETTINGS_FIELDS.forEach(field => {
+    savedSettings[field.key] = settings[field.key];
+  });
+
   applyAppearance(settings);
   window.applyLocale(settings.language);
   updateMainViewChrome();
+
   $("modelName").textContent = settings.model.split("/").pop();
   $("connectionText").textContent = settings.hasApiKey ? "AI configuration saved" : "API key needed";
   $("connectionText").previousElementSibling.classList.toggle("ok", settings.hasApiKey);
   $("keyStatus").textContent = settings.hasApiKey
     ? "An encrypted API key is saved on this PC. Leave blank to keep it."
     : "No API key saved yet.";
+
   selectModel(settings.model);
-  $("launchOnStartup").checked = settings.launchOnStartup;
-  $("autoCheckForUpdates").checked = settings.autoCheckForUpdates;
-  $("confirmBeforeClosing").checked = settings.confirmBeforeClosing;
-  $("saveChatHistory").checked = settings.saveChatHistory;
-  $("historyRetention").value = settings.historyRetention;
-  $("appLockEnabled").checked = settings.appLockEnabled;
+  SETTINGS_FIELDS.forEach(field => writeField(field, settings[field.key]));
   $("appLockPin").value = "";
-  $("confirmDestructiveActions").checked = settings.confirmDestructiveActions;
-  $("compactInterface").checked = settings.compactInterface;
-  $("animationsEnabled").checked = settings.animationsEnabled;
-  $("reduceMotion").checked = settings.reduceMotion;
-  $("accentColor").value = settings.accentColor;
-  $("language").value = settings.language;
-  $("responseLength").value = settings.responseLength;
-  $("responsePersonality").value = settings.responsePersonality;
-  $("customPersonality").value = settings.customPersonality;
-  $("aiMemoryEnabled").checked = settings.aiMemoryEnabled;
-  $("aiMemory").value = settings.aiMemory;
+  $("apiKey").value = "";
   updateCustomPersonalityVisibility();
-  $("autoRelaunchAfterUpdate").checked = settings.autoRelaunchAfterUpdate;
-  $("familyFriendlyMode").checked = settings.familyFriendlyMode;
-  $("useHardwareAcceleration").checked = settings.useHardwareAcceleration;
-  $("createDesktopShortcut").checked = settings.createDesktopShortcut;
-  $("createStartMenuShortcut").checked = settings.createStartMenuShortcut;
-  $("themeMode").value = settings.theme;
   updateAppLockPinVisibility();
   $("graphicsRestartNotice").hidden = !settings.hardwareAccelerationRestartRequired;
-  $("apiKey").value = "";
   $("settingsFeedback").textContent = "";
   updateSaveBar();
 }
 
+async function saveSettings() {
+  const button = $("saveSettings");
+  button.disabled = true;
+  $("settingsStatus").textContent = "Saving securely on this PC…";
+  try {
+    await window.personalAI.saveSettings(collectSettingsPayload());
+    await refreshSettings();
+    $("settingsFeedback").textContent = "Settings saved securely on this PC.";
+  } catch (error) {
+    $("settingsStatus").textContent = errorMessage(error, "Settings could not be saved.");
+  } finally {
+    button.disabled = false;
+    updateSaveBar();
+  }
+}
+
+// ---- Tabs -----------------------------------------------------------------
+
 function switchSettingsTab(tab) {
-  const tabs = [
-    ["generalSettingsTab", "generalSettingsPanel"],
-    ["aiConfigurationSettingsTab", "aiConfigurationSettingsPanel"],
-    ["appearanceSettingsTab", "appearanceSettingsPanel"],
-    ["privacySettingsTab", "privacySettingsPanel"],
-    ["aboutSettingsTab", "aboutSettingsPanel"]
-  ];
-  tabs.forEach(([tabId, panelId]) => {
+  SETTINGS_TABS.forEach(([tabId, panelId]) => {
     const active = tabId === tab;
     $(tabId).classList.toggle("active", active);
     $(tabId).setAttribute("aria-selected", String(active));
@@ -575,6 +817,57 @@ function switchSettingsTab(tab) {
   });
   if (tab === "privacySettingsTab") refreshStoredDataInfo();
 }
+
+function handleSettingsTabKeydown(event, index, tabs) {
+  const lastIndex = tabs.length - 1;
+  let nextIndex;
+  if (event.key === "ArrowDown") nextIndex = index === lastIndex ? 0 : index + 1;
+  else if (event.key === "ArrowUp") nextIndex = index === 0 ? lastIndex : index - 1;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = lastIndex;
+  if (nextIndex === undefined) return;
+  event.preventDefault();
+  const next = tabs[nextIndex];
+  next.focus();
+  switchSettingsTab(next.id);
+}
+
+// ---- Stored data ----------------------------------------------------------
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function refreshStoredDataInfo() {
+  $("storedDataSummary").textContent = "Loading local storage information…";
+  try {
+    const info = await window.personalAI.getStoredDataInfo();
+    $("storedDataSummary").textContent =
+      `${info.conversationCount} saved conversations · ${formatBytes(info.totalBytes)} used`;
+    $("storedDataPath").textContent = info.directory;
+  } catch (error) {
+    $("storedDataSummary").textContent =
+      errorMessage(error, "Local storage information is unavailable.");
+  }
+}
+
+async function openStoredDataFolder() {
+  try {
+    await window.personalAI.openStoredDataFolder();
+  } catch (error) {
+    showAppNotification({
+      type: "failure",
+      title: "Stored data folder could not be opened",
+      message: errorMessage(error, "Check local storage permissions.")
+    });
+  }
+}
+
+/* ------------------------------------------------------------------------
+   8. Updates
+   ------------------------------------------------------------------------ */
 
 function setUpdateBusy(busyState, buttonText = "Checking…", disableCheck = busyState) {
   $("updateSpinner").classList.toggle("hidden", !busyState);
@@ -585,8 +878,7 @@ function setUpdateBusy(busyState, buttonText = "Checking…", disableCheck = bus
 }
 
 function setUpdateProgress(percent) {
-  const safePercent = Math.max(0, Math.min(100, Number(percent) || 0));
-  $("updateProgress").value = safePercent;
+  $("updateProgress").value = Math.max(0, Math.min(100, Number(percent) || 0));
 }
 
 function clearUpdateCheckTimer() {
@@ -624,7 +916,7 @@ function showUpdateStatus(update) {
           status: "error",
           message: "The update check timed out. Check your internet connection and try again."
         });
-      }, 20000);
+      }, UPDATE_CHECK_TIMEOUT_MS);
     }
     return;
   }
@@ -681,394 +973,17 @@ function showUpdateStatus(update) {
   $("releaseNotesPanel").classList.add("hidden");
 }
 
-function showAppNotification(result) {
-  if (!result) return;
-  const notice = $("appNotification");
-  notice.classList.remove("success", "failure", "hidden");
-  notice.classList.add(result.type === "success" ? "success" : "failure");
-  $("appNotificationTitle").textContent = result.title;
-  $("appNotificationMessage").textContent = result.message;
-  clearTimeout(notificationTimer);
-  notificationTimer = setTimeout(() => notice.classList.add("hidden"), 10000);
-}
-
-async function send(text) {
-  const content = text.trim();
-  if (!content || busy) return;
-  let chat = activeConversation();
-  if (!chat) {
-    chat = createConversation();
-    conversations.push(chat);
-    activeConversationId = chat.id;
-    conversation = chat.messages;
-  }
-  const initialMessageCount = conversation.length;
-  const isFirstMessage = initialMessageCount === 0;
-  const fallbackTitle = fallbackConversationTitle(content);
-  busy = true;
-  $("sendButton").disabled = true;
-  conversation.push({ role: "user", content });
-  if (isFirstMessage) chat.title = fallbackTitle;
-  syncActiveConversation();
-  addMessage("user", content);
-  promptEl.value = "";
-  const pending = addMessage("assistant", "Thinking…");
-  try {
-    await saveConversations();
-    const answer = await window.personalAI.sendChat(conversation);
-    pending.textContent = answer;
-    conversation.push({ role: "assistant", content: answer });
-    syncActiveConversation();
-    await saveConversations();
-    if (isFirstMessage) generateConversationTitle(chat.id, content);
-  } catch (error) {
-    pending.textContent = error.message || "Something went wrong.";
-    pending.classList.add("error");
-    conversation.splice(initialMessageCount);
-    if (isFirstMessage) chat.title = "New chat";
-    syncActiveConversation();
-    try {
-      await saveConversations();
-    } catch (saveError) {
-      console.error("Could not save the conversation after a failed message.", saveError);
-    }
-  } finally {
-    busy = false;
-    $("sendButton").disabled = false;
-    promptEl.focus();
-  }
-}
-
-function closeSettings() {
-  if (hasUnsavedSettings() && !window.confirm("Discard your unsaved settings?")) return;
-  if (savedSettings) applyAppearance(savedSettings);
-  else applyTheme("dark");
-  window.applyLocale(savedSettings?.language || "en");
-  $("settingsModal").classList.add("hidden");
-  $("apiKey").value = "";
-}
-
-$("chatForm").addEventListener("submit", event => {
-  event.preventDefault();
-  send(promptEl.value);
-});
-promptEl.addEventListener("keydown", event => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    $("chatForm").requestSubmit();
-  }
-});
-document.addEventListener("click", event => {
-  const suggestion = event.target.closest("[data-prompt]");
-  if (suggestion) {
-    promptEl.value = suggestion.dataset.prompt;
-    send(promptEl.value);
-  }
-});
-$("newChat").addEventListener("click", async () => {
-  if (busy) return;
-  switchMainView("assistant");
-  if (conversation.length === 0 && activeConversationId) {
-    promptEl.focus();
-    return;
-  }
-  startNewConversation();
-});
-$("assistantNav").addEventListener("click", () => switchMainView("assistant"));
-$("pluginsNav").addEventListener("click", () => switchMainView("plugins"));
-$("duckDuckGoPluginToggle").addEventListener("change", async event => {
-  const toggle = event.currentTarget;
-  const enabled = toggle.checked;
-  toggle.disabled = true;
-  $("duckDuckGoPluginStatus").textContent = enabled
-    ? "Installing DuckDuckGo Search locally…"
-    : "Uninstalling DuckDuckGo Search…";
-  try {
-    const status = await window.personalAI.setDuckDuckGoPluginEnabled(enabled);
-    renderDuckDuckGoPluginStatus(status);
-    showAppNotification({
-      type: "success",
-      title: enabled ? "DuckDuckGo Search installed" : "DuckDuckGo Search uninstalled",
-      message: enabled
-        ? "The plugin is installed and enabled. Restart Personal AI to activate web search."
-        : "The plugin has been disabled and removed. It is no longer available to the assistant."
-    });
-  } catch (error) {
-    toggle.checked = !enabled;
-    $("duckDuckGoInstallBadge").textContent = enabled ? "Installation failed" : "Removal failed";
-    $("duckDuckGoInstallBadge").classList.remove("enabled");
-    $("duckDuckGoInstallBadge").classList.add("error");
-    $("duckDuckGoPluginHint").textContent = error.message || "The plugin could not be installed.";
-    $("duckDuckGoPluginStatus").textContent = error.message || "The plugin state could not be changed.";
-    showAppNotification({
-      type: "failure",
-      title: enabled ? "Plugin installation failed" : "Plugin could not be removed",
-      message: error.message || "DuckDuckGo Search was not changed."
-    });
-  } finally {
-    toggle.disabled = false;
-  }
-});
-$("conversationList").addEventListener("click", event => {
-  const button = event.target.closest("[data-conversation-id]");
-  if (button) openConversation(button.dataset.conversationId);
-});
-$("conversationList").addEventListener("contextmenu", event => {
-  const button = event.target.closest("[data-conversation-id]");
-  if (button) showConversationContextMenu(event, button);
-});
-$("conversationList").addEventListener("keydown", event => {
-  const button = event.target.closest("[data-conversation-id]");
-  if (button && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
-    const rect = button.getBoundingClientRect();
-    showConversationContextMenu(event, button, { x: rect.left + 12, y: rect.bottom });
-  }
-});
-$("conversationContextMenu").addEventListener("click", event => {
-  const button = event.target.closest("[data-conversation-action]");
-  if (!button) return;
-  const chatId = contextMenuConversationId;
-  const action = button.dataset.conversationAction;
-  closeConversationContextMenu();
-  if (action === "rename") openRenameConversation(chatId);
-  if (action === "delete") deleteConversation(chatId);
-});
-$("conversationContextMenu").addEventListener("keydown", event => {
-  const items = [...$("conversationContextMenu").querySelectorAll("[role='menuitem']")];
-  const currentIndex = items.indexOf(document.activeElement);
-  let nextIndex;
-  if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % items.length;
-  else if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + items.length) % items.length;
-  else if (event.key === "Home") nextIndex = 0;
-  else if (event.key === "End") nextIndex = items.length - 1;
-  if (nextIndex !== undefined) {
-    event.preventDefault();
-    items[nextIndex].focus();
-  }
-});
-document.addEventListener("pointerdown", event => {
-  const menu = $("conversationContextMenu");
-  const target = event.target instanceof Element ? event.target : null;
-  if (!menu.classList.contains("hidden") && target && !menu.contains(target)) {
-    closeConversationContextMenu();
-  }
-});
-window.addEventListener("resize", () => closeConversationContextMenu());
-window.addEventListener("scroll", () => closeConversationContextMenu(), true);
-$("renameConversationForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const chat = conversations.find(item => item.id === renamingConversationId);
-  const title = $("renameConversationInput").value.trim();
-  if (!chat || !title) {
-    $("renameConversationError").textContent = title ? "This conversation is no longer available." : "Enter a conversation name.";
-    $("renameConversationInput").focus();
-    return;
-  }
-  if (title === chat.title) {
-    closeRenameConversation();
-    return;
-  }
-
-  const previousConversations = conversations;
-  const timestamp = new Date().toISOString();
-  const updatedConversations = conversations.map(item =>
-    item.id === chat.id ? { ...item, title, updatedAt: timestamp } : item
-  );
-  conversations = updatedConversations;
-  renderConversationList();
-  busy = true;
-  $("sendButton").disabled = true;
-  $("saveConversationName").disabled = true;
-  $("cancelRenameConversation").disabled = true;
-  $("closeRenameConversation").disabled = true;
-  $("renameConversationInput").disabled = true;
-  try {
-    await saveConversations();
-    closeRenameConversation();
-  } catch (error) {
-    conversations = previousConversations;
-    renderConversationList();
-    $("renameConversationError").textContent = error.message || "The conversation name could not be saved.";
-    $("renameConversationInput").focus();
-  } finally {
-    busy = false;
-    $("sendButton").disabled = false;
-    $("saveConversationName").disabled = false;
-    $("cancelRenameConversation").disabled = false;
-    $("closeRenameConversation").disabled = false;
-    $("renameConversationInput").disabled = false;
-  }
-});
-$("cancelRenameConversation").addEventListener("click", closeRenameConversation);
-$("closeRenameConversation").addEventListener("click", closeRenameConversation);
-$("renameConversationModal").addEventListener("click", event => {
-  if (event.target.id === "renameConversationModal" && !busy) closeRenameConversation();
-});
-$("openSettings").addEventListener("click", async () => {
-  try {
-    await refreshSettings();
-    $("settingsModal").classList.remove("hidden");
-    $("generalSettingsTab").focus();
-  } catch (error) {
-    showAppNotification({
-      type: "failure",
-      title: "Settings could not be loaded",
-      message: error.message || "Check local settings storage and try again."
-    });
-  }
-});
-$("closeSettings").addEventListener("click", closeSettings);
-$("settingsModal").addEventListener("click", event => {
-  if (event.target.id === "settingsModal") closeSettings();
-});
-document.addEventListener("keydown", event => {
-  if (event.key !== "Escape") return;
-  if (!$("conversationContextMenu").classList.contains("hidden")) {
-    closeConversationContextMenu(true);
-    return;
-  }
-  if (!$("renameConversationModal").classList.contains("hidden")) {
-    if (!busy) closeRenameConversation();
-    return;
-  }
-  if (!$("settingsModal").classList.contains("hidden")) closeSettings();
-});
-$("generalSettingsTab").addEventListener("click", () => switchSettingsTab("generalSettingsTab"));
-$("aiConfigurationSettingsTab").addEventListener("click", () =>
-  switchSettingsTab("aiConfigurationSettingsTab")
-);
-$("appearanceSettingsTab").addEventListener("click", () => switchSettingsTab("appearanceSettingsTab"));
-$("privacySettingsTab").addEventListener("click", () => switchSettingsTab("privacySettingsTab"));
-$("aboutSettingsTab").addEventListener("click", () => switchSettingsTab("aboutSettingsTab"));
-document.querySelectorAll(".settings-tab").forEach((tab, index, tabs) => {
-  tab.addEventListener("keydown", event => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const offset = event.key === "ArrowDown" ? 1 : -1;
-    const next = tabs[(index + offset + tabs.length) % tabs.length];
-    next.focus();
-    switchSettingsTab(next.id);
-  });
-});
-$("modelInput").addEventListener("input", updateSaveBar);
-$("modelInput").addEventListener("change", updateSaveBar);
-$("apiKey").addEventListener("input", updateSaveBar);
-$("launchOnStartup").addEventListener("change", updateSaveBar);
-$("autoCheckForUpdates").addEventListener("change", updateSaveBar);
-$("confirmBeforeClosing").addEventListener("change", updateSaveBar);
-$("saveChatHistory").addEventListener("change", updateSaveBar);
-$("historyRetention").addEventListener("change", updateSaveBar);
-$("appLockEnabled").addEventListener("change", () => {
-  updateAppLockPinVisibility();
-  updateSaveBar();
-});
-$("appLockPin").addEventListener("input", updateSaveBar);
-$("confirmDestructiveActions").addEventListener("change", updateSaveBar);
-$("compactInterface").addEventListener("change", () => {
-  previewAppearance();
-  updateSaveBar();
-});
-$("animationsEnabled").addEventListener("change", () => {
-  previewAppearance();
-  updateSaveBar();
-});
-$("reduceMotion").addEventListener("change", () => {
-  previewAppearance();
-  updateSaveBar();
-});
-$("accentColor").addEventListener("change", () => {
-  previewAppearance();
-  updateSaveBar();
-});
-$("language").addEventListener("change", updateSaveBar);
-$("language").addEventListener("change", () => window.applyLocale($("language").value));
-$("responseLength").addEventListener("change", updateSaveBar);
-$("responsePersonality").addEventListener("change", () => {
-  updateCustomPersonalityVisibility();
-  updateSaveBar();
-});
-$("customPersonality").addEventListener("input", updateSaveBar);
-$("aiMemoryEnabled").addEventListener("change", updateSaveBar);
-$("aiMemory").addEventListener("input", updateSaveBar);
-$("clearAiMemory").addEventListener("click", () => {
-  $("aiMemory").value = "";
-  updateSaveBar();
-});
-$("autoRelaunchAfterUpdate").addEventListener("change", updateSaveBar);
-$("familyFriendlyMode").addEventListener("change", updateSaveBar);
-$("useHardwareAcceleration").addEventListener("change", updateSaveBar);
-$("createDesktopShortcut").addEventListener("change", updateSaveBar);
-$("createStartMenuShortcut").addEventListener("change", updateSaveBar);
-$("themeMode").addEventListener("change", () => {
-  previewAppearance();
-  updateSaveBar();
-});
-$("clearAllHistory").addEventListener("click", clearAllChatHistory);
-$("refreshStoredData").addEventListener("click", refreshStoredDataInfo);
-$("openStoredData").addEventListener("click", async () => {
-  try {
-    await window.personalAI.openStoredDataFolder();
-  } catch (error) {
-    showAppNotification({
-      type: "failure",
-      title: "Stored data folder could not be opened",
-      message: error.message || "Check local storage permissions."
-    });
-  }
-});
-$("saveSettings").addEventListener("click", async () => {
-  const button = $("saveSettings");
-  button.disabled = true;
-  $("settingsStatus").textContent = "Saving securely on this PC…";
-  try {
-    await window.personalAI.saveSettings({
-      apiKey: $("apiKey").value,
-      model: $("modelInput").value,
-      launchOnStartup: $("launchOnStartup").checked,
-      autoCheckForUpdates: $("autoCheckForUpdates").checked,
-      confirmBeforeClosing: $("confirmBeforeClosing").checked,
-      saveChatHistory: $("saveChatHistory").checked,
-      historyRetention: $("historyRetention").value,
-      appLockEnabled: $("appLockEnabled").checked,
-      appLockPin: $("appLockPin").value,
-      confirmDestructiveActions: $("confirmDestructiveActions").checked,
-      compactInterface: $("compactInterface").checked,
-      animationsEnabled: $("animationsEnabled").checked,
-      reduceMotion: $("reduceMotion").checked,
-      language: $("language").value,
-      responseLength: $("responseLength").value,
-      responsePersonality: $("responsePersonality").value,
-      customPersonality: $("customPersonality").value,
-      accentColor: $("accentColor").value,
-      aiMemoryEnabled: $("aiMemoryEnabled").checked,
-      aiMemory: $("aiMemory").value,
-      autoRelaunchAfterUpdate: $("autoRelaunchAfterUpdate").checked,
-      familyFriendlyMode: $("familyFriendlyMode").checked,
-      useHardwareAcceleration: $("useHardwareAcceleration").checked,
-      createDesktopShortcut: $("createDesktopShortcut").checked,
-      createStartMenuShortcut: $("createStartMenuShortcut").checked,
-      theme: $("themeMode").value
-    });
-    await refreshSettings();
-    $("settingsFeedback").textContent = "Settings saved securely on this PC.";
-  } catch (error) {
-    $("settingsStatus").textContent = error.message || "Settings could not be saved.";
-  } finally {
-    button.disabled = false;
-    updateSaveBar();
-  }
-});
-
-$("checkUpdates").addEventListener("click", async () => {
+async function handleCheckUpdates() {
   showUpdateStatus({ status: "checking", message: "Checking GitHub Releases…" });
   try {
     const result = await window.personalAI.checkForUpdates();
     if (result.status === "error" || result.status === "development") showUpdateStatus(result);
   } catch (error) {
-    showUpdateStatus({ status: "error", message: error.message || "Update check failed." });
+    showUpdateStatus({ status: "error", message: errorMessage(error, "Update check failed.") });
   }
-});
-$("updateAction").addEventListener("click", async () => {
+}
+
+async function handleUpdateAction() {
   const action = updateAction;
   const button = $("updateAction");
   button.disabled = true;
@@ -1091,23 +1006,353 @@ $("updateAction").addEventListener("click", async () => {
       status: "error",
       version: $("latestVersion").textContent,
       canRetryDownload: action === "download",
-      message: error.message || "The update could not be completed."
+      message: errorMessage(error, "The update could not be completed.")
     });
   } finally {
     button.disabled = false;
   }
-});
-$("whatsNew").addEventListener("click", () => {
+}
+
+function toggleReleaseNotes() {
   const expanded = $("whatsNew").getAttribute("aria-expanded") === "true";
   $("whatsNew").setAttribute("aria-expanded", String(!expanded));
   $("releaseNotesPanel").classList.toggle("hidden", expanded);
-});
-$("dismissAppNotification").addEventListener("click", () => $("appNotification").classList.add("hidden"));
-window.personalAI.onUpdateStatus(showUpdateStatus);
+}
+
+/* ------------------------------------------------------------------------
+   9. Notifications
+   ------------------------------------------------------------------------ */
+
+function showAppNotification(result) {
+  if (!result) return;
+  const notice = $("appNotification");
+  notice.classList.remove("success", "failure", "hidden");
+  notice.classList.add(result.type === "success" ? "success" : "failure");
+  $("appNotificationTitle").textContent = result.title;
+  $("appNotificationMessage").textContent = result.message;
+  clearTimeout(notificationTimer);
+  notificationTimer = setTimeout(() => notice.classList.add("hidden"), NOTIFICATION_DURATION_MS);
+}
+
+/* ------------------------------------------------------------------------
+   10. Sending messages
+   ------------------------------------------------------------------------ */
+
+async function send(text) {
+  const content = text.trim();
+  if (!content || busy) return;
+
+  let chat = activeConversation();
+  if (!chat) {
+    chat = createConversation();
+    conversations.push(chat);
+    activeConversationId = chat.id;
+    conversation = chat.messages;
+  }
+
+  const initialMessageCount = conversation.length;
+  const isFirstMessage = initialMessageCount === 0;
+  const fallbackTitle = fallbackConversationTitle(content);
+
+  setBusy(true);
+  conversation.push({ role: "user", content });
+  if (isFirstMessage) chat.title = fallbackTitle;
+  syncActiveConversation();
+  addMessage("user", content);
+  promptEl.value = "";
+  const pending = addMessage("assistant", "Thinking…");
+
+  try {
+    await saveConversations();
+    const answer = await window.personalAI.sendChat(conversation);
+    pending.textContent = answer;
+    conversation.push({ role: "assistant", content: answer });
+    syncActiveConversation();
+    await saveConversations();
+    if (isFirstMessage) generateConversationTitle(chat.id, content);
+  } catch (error) {
+    pending.textContent = errorMessage(error, "Something went wrong.");
+    pending.classList.add("error");
+    conversation.splice(initialMessageCount);
+    if (isFirstMessage) chat.title = NEW_CHAT_TITLE;
+    syncActiveConversation();
+    try {
+      await saveConversations();
+    } catch (saveError) {
+      console.error("Could not save the conversation after a failed message.", saveError);
+    }
+  } finally {
+    setBusy(false);
+    promptEl.focus();
+  }
+}
+
+/* ------------------------------------------------------------------------
+   11. Modals & focus management
+   ------------------------------------------------------------------------ */
+
+function openSettingsModal() {
+  return refreshSettings().then(() => {
+    $("settingsModal").classList.remove("hidden");
+    $("generalSettingsTab").focus();
+  }).catch(error => {
+    showAppNotification({
+      type: "failure",
+      title: "Settings could not be loaded",
+      message: errorMessage(error, "Check local settings storage and try again.")
+    });
+  });
+}
+
+function closeSettings() {
+  if (hasUnsavedSettings() && !window.confirm("Discard your unsaved settings?")) return;
+  if (savedSettings) applyAppearance(savedSettings);
+  else applyTheme("dark");
+  window.applyLocale(savedSettings?.language || "en");
+  $("settingsModal").classList.add("hidden");
+  $("apiKey").value = "";
+  $("openSettings").focus();
+}
+
+// Keeps Tab / Shift+Tab inside an open dialog.
+function trapFocus(event, container) {
+  if (event.key !== "Tab") return;
+  const focusable = [...container.querySelectorAll(FOCUSABLE_SELECTOR)].filter(isVisible);
+  if (!focusable.length) {
+    event.preventDefault();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !container.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || !container.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function handleDocumentKeydown(event) {
+  if (event.key === "Tab") {
+    if (!$("renameConversationModal").classList.contains("hidden")) {
+      trapFocus(event, $("renameConversationModal"));
+    } else if (!$("settingsModal").classList.contains("hidden")) {
+      trapFocus(event, $("settingsModal"));
+    }
+    return;
+  }
+  if (event.key !== "Escape") return;
+  if (!$("conversationContextMenu").classList.contains("hidden")) {
+    closeConversationContextMenu(true);
+    return;
+  }
+  if (!$("renameConversationModal").classList.contains("hidden")) {
+    if (!busy) closeRenameConversation();
+    return;
+  }
+  if (!$("settingsModal").classList.contains("hidden")) closeSettings();
+}
+
+function handleContextMenuKeydown(event) {
+  const items = [...$("conversationContextMenu").querySelectorAll("[role='menuitem']")];
+  const currentIndex = items.indexOf(document.activeElement);
+  let nextIndex;
+  if (event.key === "ArrowDown") nextIndex = (currentIndex + 1) % items.length;
+  else if (event.key === "ArrowUp") nextIndex = (currentIndex - 1 + items.length) % items.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = items.length - 1;
+  if (nextIndex !== undefined) {
+    event.preventDefault();
+    items[nextIndex].focus();
+  }
+}
+
+/* ------------------------------------------------------------------------
+   12. Event wiring
+   ------------------------------------------------------------------------ */
+
+function wireChatEvents() {
+  $("chatForm").addEventListener("submit", event => {
+    event.preventDefault();
+    send(promptEl.value);
+  });
+  promptEl.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      $("chatForm").requestSubmit();
+    }
+  });
+  document.addEventListener("click", event => {
+    const suggestion = event.target.closest("[data-prompt]");
+    if (suggestion) {
+      promptEl.value = suggestion.dataset.prompt;
+      send(promptEl.value);
+    }
+  });
+}
+
+function wireNavigationEvents() {
+  $("newChat").addEventListener("click", () => {
+    if (busy) return;
+    switchMainView("assistant");
+    if (conversation.length === 0 && activeConversationId) {
+      promptEl.focus();
+      return;
+    }
+    startNewConversation();
+  });
+  $("assistantNav").addEventListener("click", () => switchMainView("assistant"));
+  $("pluginsNav").addEventListener("click", () => switchMainView("plugins"));
+  $("duckDuckGoPluginToggle").addEventListener("change", handleDuckDuckGoToggle);
+}
+
+function wireConversationEvents() {
+  const list = $("conversationList");
+  list.addEventListener("click", event => {
+    const button = event.target.closest("[data-conversation-id]");
+    if (button) openConversation(button.dataset.conversationId);
+  });
+  list.addEventListener("contextmenu", event => {
+    const button = event.target.closest("[data-conversation-id]");
+    if (button) showConversationContextMenu(event, button);
+  });
+  list.addEventListener("keydown", event => {
+    const button = event.target.closest("[data-conversation-id]");
+    if (button && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+      const rect = button.getBoundingClientRect();
+      showConversationContextMenu(event, button, { x: rect.left + 12, y: rect.bottom });
+    }
+  });
+
+  const menu = $("conversationContextMenu");
+  menu.addEventListener("click", event => {
+    const button = event.target.closest("[data-conversation-action]");
+    if (!button) return;
+    const chatId = contextMenuConversationId;
+    const action = button.dataset.conversationAction;
+    closeConversationContextMenu();
+    if (action === "rename") openRenameConversation(chatId);
+    if (action === "delete") deleteConversation(chatId);
+  });
+  menu.addEventListener("keydown", handleContextMenuKeydown);
+  document.addEventListener("pointerdown", event => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!menu.classList.contains("hidden") && target && !menu.contains(target)) {
+      closeConversationContextMenu();
+    }
+  });
+  window.addEventListener("resize", () => closeConversationContextMenu());
+  window.addEventListener("scroll", () => closeConversationContextMenu(), true);
+
+  $("renameConversationForm").addEventListener("submit", submitRenameConversation);
+  $("cancelRenameConversation").addEventListener("click", closeRenameConversation);
+  $("closeRenameConversation").addEventListener("click", closeRenameConversation);
+  $("renameConversationModal").addEventListener("click", event => {
+    if (event.target.id === "renameConversationModal" && !busy) closeRenameConversation();
+  });
+}
+
+function wireSettingsEvents() {
+  $("openSettings").addEventListener("click", openSettingsModal);
+  $("closeSettings").addEventListener("click", closeSettings);
+  $("settingsModal").addEventListener("click", event => {
+    if (event.target.id === "settingsModal") closeSettings();
+  });
+  document.addEventListener("keydown", handleDocumentKeydown);
+
+  // Tabs
+  SETTINGS_TABS.forEach(([tabId]) => {
+    $(tabId).addEventListener("click", () => switchSettingsTab(tabId));
+  });
+  const tabs = document.querySelectorAll(".settings-tab");
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("keydown", event => handleSettingsTabKeydown(event, index, [...tabs]));
+  });
+
+  // Form fields (one listener per field, driven by SETTINGS_FIELDS)
+  SETTINGS_FIELDS.forEach(field => {
+    const eventName = field.kind === "text" ? "input" : "change";
+    $(field.id).addEventListener(eventName, () => {
+      field.onChange?.();
+      updateSaveBar();
+    });
+  });
+  $("modelInput").addEventListener("input", updateSaveBar);
+  $("modelInput").addEventListener("change", updateSaveBar);
+  $("apiKey").addEventListener("input", updateSaveBar);
+  $("appLockPin").addEventListener("input", updateSaveBar);
+
+  // Actions
+  $("clearAiMemory").addEventListener("click", () => {
+    $("aiMemory").value = "";
+    updateSaveBar();
+  });
+  $("clearAllHistory").addEventListener("click", clearAllChatHistory);
+  $("refreshStoredData").addEventListener("click", refreshStoredDataInfo);
+  $("openStoredData").addEventListener("click", openStoredDataFolder);
+  $("saveSettings").addEventListener("click", saveSettings);
+
+  systemThemeQuery.addEventListener("change", () => {
+    if ($("themeMode").value === "system" || savedSettings?.theme === "system") {
+      applyTheme("system");
+    }
+  });
+}
+
+function wireUpdateEvents() {
+  $("checkUpdates").addEventListener("click", handleCheckUpdates);
+  $("updateAction").addEventListener("click", handleUpdateAction);
+  $("whatsNew").addEventListener("click", toggleReleaseNotes);
+  $("dismissAppNotification").addEventListener("click", () => $("appNotification").classList.add("hidden"));
+
+  const unsubscribe = window.personalAI.onUpdateStatus(showUpdateStatus);
+  window.addEventListener("beforeunload", unsubscribe);
+}
+
+function wireLockScreenEvents() {
+  $("appUnlockPin").addEventListener("input", () => {
+    $("appUnlockPin").value = $("appUnlockPin").value.replace(/\D/g, "").slice(0, 6);
+  });
+  $("appUnlockForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = $("appUnlockForm").querySelector("button[type='submit']");
+    button.disabled = true;
+    $("appUnlockError").textContent = "";
+    try {
+      const result = await window.personalAI.unlockApp($("appUnlockPin").value);
+      if (!result.success) {
+        $("appUnlockError").textContent = result.message;
+        $("appUnlockPin").select();
+        return;
+      }
+      $("appLockScreen").classList.add("hidden");
+      $("appShell").hidden = false;
+      $("appUnlockPin").value = "";
+      await initializeApplication();
+    } catch (error) {
+      $("appUnlockError").textContent = errorMessage(error, "Could not unlock Personal AI.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+/* ------------------------------------------------------------------------
+   13. Startup
+   ------------------------------------------------------------------------ */
+
+function needsGeneratedTitle(chat) {
+  const title = (chat.title || "").trim();
+  return (!title || title === NEW_CHAT_TITLE || title === EMPTY_RESPONSE_TITLE) &&
+    Array.isArray(chat.messages) && chat.messages.length > 0;
+}
 
 async function initializeApplication() {
   if (applicationInitialized) return;
   applicationInitialized = true;
+
   try {
     conversations = await window.personalAI.loadHistory();
     const mostRecent = sortConversationsByRecent()[0];
@@ -1120,15 +1365,13 @@ async function initializeApplication() {
     renderConversationList();
     await refreshSettings();
     await refreshDuckDuckGoPluginStatus();
+
     for (const chat of conversations) {
-      if ((!chat.title.trim() ||
-        chat.title === "New chat" ||
-        chat.title === "The model returned an empty response.") && chat.messages.length) {
-        const firstPrompt = chat.messages.find(message => message.role === "user")?.content;
-        if (firstPrompt) {
-          chat.title = fallbackConversationTitle(firstPrompt);
-          generateConversationTitle(chat.id, firstPrompt);
-        }
+      if (!needsGeneratedTitle(chat)) continue;
+      const firstPrompt = chat.messages.find(message => message.role === "user")?.content;
+      if (firstPrompt) {
+        chat.title = fallbackConversationTitle(firstPrompt);
+        generateConversationTitle(chat.id, firstPrompt);
       }
     }
     renderConversationList();
@@ -1138,13 +1381,13 @@ async function initializeApplication() {
     showAppNotification({
       type: "failure",
       title: "Personal AI could not load its local data",
-      message: error.message || "Check local storage permissions."
+      message: errorMessage(error, "Check local storage permissions.")
     });
   }
 
   try {
     $("currentVersion").textContent = await window.personalAI.getAppVersion();
-  } catch (error) {
+  } catch {
     $("currentVersion").textContent = "Unavailable";
   }
 
@@ -1154,38 +1397,12 @@ async function initializeApplication() {
     showAppNotification({
       type: "failure",
       title: "Update status could not be loaded",
-      message: error.message || "The app could not confirm the previous update."
+      message: errorMessage(error, "The app could not confirm the previous update.")
     });
   }
 }
 
-$("appUnlockPin").addEventListener("input", () => {
-  $("appUnlockPin").value = $("appUnlockPin").value.replace(/\D/g, "").slice(0, 6);
-});
-$("appUnlockForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const button = $("appUnlockForm").querySelector("button[type='submit']");
-  button.disabled = true;
-  $("appUnlockError").textContent = "";
-  try {
-    const result = await window.personalAI.unlockApp($("appUnlockPin").value);
-    if (!result.success) {
-      $("appUnlockError").textContent = result.message;
-      $("appUnlockPin").select();
-      return;
-    }
-    $("appLockScreen").classList.add("hidden");
-    $("appShell").hidden = false;
-    $("appUnlockPin").value = "";
-    await initializeApplication();
-  } catch (error) {
-    $("appUnlockError").textContent = error.message || "Could not unlock Personal AI.";
-  } finally {
-    button.disabled = false;
-  }
-});
-
-(async () => {
+async function boot() {
   try {
     const lockState = await window.personalAI.getAppLockState();
     if (lockState.locked) {
@@ -1200,7 +1417,15 @@ $("appUnlockForm").addEventListener("submit", async event => {
     showAppNotification({
       type: "failure",
       title: "Personal AI could not start",
-      message: error.message || "Could not check the app lock state."
+      message: errorMessage(error, "Could not check the app lock state.")
     });
   }
-})();
+}
+
+wireChatEvents();
+wireNavigationEvents();
+wireConversationEvents();
+wireSettingsEvents();
+wireUpdateEvents();
+wireLockScreenEvents();
+boot();
