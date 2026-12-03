@@ -7,6 +7,10 @@ const { buildChatMessages } = require("./chat-policy");
 const { createStorage } = require("./storage");
 const { getUpdateCheckStatus } = require("./update-status");
 
+if (process.platform === "win32") {
+  app.setAppUserModelId("local.personalaidesktop");
+}
+
 let mainWindow;
 let availableUpdateVersion = null;
 let downloadedUpdateVersion = null;
