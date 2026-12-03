@@ -141,7 +141,7 @@ app.whenReady().then(() => {
     if (!app.isPackaged) throw new Error("Install the app to apply updates.");
     if (!downloadedUpdateVersion) throw new Error("Download an update before installing it.");
     await storage.recordPendingUpdate(app.getVersion(), downloadedUpdateVersion);
-    autoUpdater.quitAndInstall();
+    autoUpdater.quitAndInstall(true, true);
     return true;
   });
 
