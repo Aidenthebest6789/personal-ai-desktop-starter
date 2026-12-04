@@ -3,7 +3,7 @@
 const { extractAssistantText } = require("./chat-response");
 
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
-const MAX_TOOL_ROUNDS = 3;
+const MAX_TOOL_ROUNDS = 5;
 const MAX_TOOL_CALLS_PER_ROUND = 3;
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_ATTEMPTS = 3;
@@ -209,7 +209,10 @@ function createProviderClient({ name, endpoint, defaultModel, fetchImpl }) {
         throw new ChatCompletionError("The model requested a tool that is not available.");
       }
       if (toolCalls.length > MAX_TOOL_CALLS_PER_ROUND || toolRounds >= MAX_TOOL_ROUNDS) {
-        throw new ChatCompletionError("The assistant exceeded the allowed number of web searches.");
+        throw new ChatCompletionError(
+          "The assistant used web search too many times in this conversation. Try asking a simpler question or start a new chat.",
+          { status: 422 }
+        );
       }
 
       transcript.push({
