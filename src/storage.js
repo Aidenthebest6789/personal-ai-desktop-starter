@@ -105,7 +105,17 @@ const ENUM_SAVE_ERRORS = {
   responseLength: "Response length must be short, balanced, or detailed.",
   responsePersonality: "The selected response personality is not supported.",
   historyRetention: "Chat history retention must be off, 7, 30, 90, or 365 days.",
-  accentColor: "The selected accent color is not supported."
+  accentColor: "The selected accent color is not supported.",
+  provider: "The AI provider must be Groq or OpenAI-compatible.",
+  fallbackProvider: "The fallback provider must be none, Groq, or OpenAI-compatible."
+};
+
+// The settings page shows providers as display text; storage keeps them as ids.
+const PROVIDER_ALIASES = {
+  "groq": "groq",
+  "openai-compatible": "openai-compatible",
+  "openai compatible": "openai-compatible",
+  "none": ""
 };
 
 /* ------------------------------------------------------------------------
@@ -118,6 +128,21 @@ function isPlainObject(value) {
 
 function assertPlainObject(value, message) {
   if (!isPlainObject(value)) throw new Error(message);
+}
+
+function normalizeProviderValue(value) {
+  if (typeof value !== "string") return value;
+  const key = value.trim().toLowerCase();
+  return Object.hasOwn(PROVIDER_ALIASES, key) ? PROVIDER_ALIASES[key] : value;
+}
+
+function normalizeIncomingSettings(settings) {
+  if (!isPlainObject(settings)) return settings;
+  const normalized = { ...settings };
+  for (const key of ["provider", "fallbackProvider"]) {
+    if (normalized[key] !== undefined) normalized[key] = normalizeProviderValue(normalized[key]);
+  }
+  return normalized;
 }
 
 function readBooleanPreference(settings, key, fallback = true) {
@@ -457,7 +482,9 @@ function createStorage({
     for (const [key, { allowed }] of Object.entries(ENUM_PREFERENCES)) {
       if (settings[key] === undefined) continue;
       const value = key === "historyRetention" ? String(settings[key]) : settings[key];
-      if (!allowed.has(value)) throw new Error(ENUM_SAVE_ERRORS[key]);
+      if (!allowed.has(value)) {
+        throw new Error(ENUM_SAVE_ERRORS[key] || `The ${key} setting has an invalid value.`);
+      }
     }
     if (settings.appLockPin !== undefined && settings.appLockPin !== "" &&
       (typeof settings.appLockPin !== "string" || !PIN_PATTERN.test(settings.appLockPin))) {
@@ -499,7 +526,8 @@ function createStorage({
     return validPinRecord(current);
   }
 
-  async function saveSettings(settings) {
+  async function saveSettings(incomingSettings) {
+    const settings = normalizeIncomingSettings(incomingSettings);
     validateIncomingSettings(settings);
 
     const file = settingsFile();
