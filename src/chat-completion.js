@@ -5,10 +5,11 @@ const { extractAssistantText } = require("./chat-response");
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const MAX_TOOL_ROUNDS = 8;
 const MAX_TOOL_CALLS_PER_ROUND = 6;
+const MAX_TOOL_RESULT_CHARS = 8000;
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 500;
-const MAX_RETRY_DELAY_MS = 10_000;
+const MAX_RETRY_DELAY_MS = 30_000;
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 class ChatCompletionError extends Error {
@@ -144,6 +145,7 @@ function buildRequestBody({ model, transcript, temperature, maxTokens, tools, to
 }
 
 // Runs the model's tool calls in order and returns the messages to append to the transcript.
+// Each result is capped so repeated searches do not exhaust the provider's per-minute token limit.
 async function runToolCalls(toolCalls, toolExecutor) {
   const results = [];
   for (const call of toolCalls) {
@@ -154,7 +156,13 @@ async function runToolCalls(toolCalls, toolExecutor) {
     if (typeof content !== "string") {
       throw new ChatCompletionError("The tool returned an invalid response.");
     }
-    results.push({ role: "tool", tool_call_id: call.id, content });
+    results.push({
+      role: "tool",
+      tool_call_id: call.id,
+      content: content.length > MAX_TOOL_RESULT_CHARS
+        ? `${content.slice(0, MAX_TOOL_RESULT_CHARS)}\n[truncated]`
+        : content
+    });
   }
   return results;
 }

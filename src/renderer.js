@@ -131,6 +131,23 @@ const systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 const errorMessage = (error, fallback) => (error && error.message) || fallback;
 
+// Finds the option of a <select> that a saved value refers to. The saved value
+// can be an option value or the option's display text ("Groq", "None", ...), in
+// any letter case. Returns null when nothing matches.
+function matchSelectOption(element, value) {
+  const wanted = String(value ?? "").trim().toLowerCase();
+  const candidates = wanted === "none"
+    ? ["", "none"]
+    : [wanted, wanted.replace(/\s+/g, "-")];
+  const options = [...element.options];
+  for (const candidate of candidates) {
+    const match = options.find(option => option.value.toLowerCase() === candidate) ||
+      options.find(option => option.textContent.trim().toLowerCase() === candidate);
+    if (match) return match;
+  }
+  return null;
+}
+
 function readField(field) {
   const element = $(field.id);
   return field.kind === "checkbox" ? element.checked : element.value;
@@ -138,8 +155,14 @@ function readField(field) {
 
 function writeField(field, value) {
   const element = $(field.id);
-  if (field.kind === "checkbox") element.checked = value;
-  else element.value = value;
+  if (field.kind === "checkbox") {
+    element.checked = value;
+  } else if (field.kind === "select") {
+    const option = matchSelectOption(element, value);
+    if (option) element.value = option.value;
+  } else {
+    element.value = value;
+  }
 }
 
 function isVisible(element) {
@@ -794,6 +817,15 @@ async function refreshSettings() {
 
   selectModel(settings.model);
   SETTINGS_FIELDS.forEach(field => writeField(field, settings[field.key]));
+
+  // The settings page can show some values differently than they are saved
+  // (for example "Groq" for the saved "groq"). The baseline for detecting
+  // changes is what each dropdown actually holds after loading, so the save
+  // bar only appears after the person changes something.
+  SETTINGS_FIELDS.forEach(field => {
+    if (field.kind === "select") savedSettings[field.key] = readField(field);
+  });
+
   $("appLockPin").value = "";
   $("apiKey").value = "";
   updateCustomPersonalityVisibility();
@@ -810,6 +842,7 @@ async function saveSettings() {
   try {
     await window.personalAI.saveSettings(collectSettingsPayload());
     await refreshSettings();
+    $("settingsStatus").textContent = "";
     $("settingsFeedback").textContent = "Settings saved securely on this PC.";
   } catch (error) {
     $("settingsStatus").textContent = errorMessage(error, "Settings could not be saved.");
