@@ -27,8 +27,6 @@ const EMPTY_RESPONSE_TITLE = "The model returned an empty response.";
 const UPDATE_CHECK_TIMEOUT_MS = 20000;
 const NOTIFICATION_DURATION_MS = 10000;
 
-const MARKDOWN_LINK_PATTERN = /\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)]+)\)/g;
-
 const FOCUSABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",
@@ -207,28 +205,313 @@ function setBusy(state) {
    4. Messages & chat rendering
    ------------------------------------------------------------------------ */
 
-// Appends assistant text, turning safe http(s) Markdown links into anchors.
-function appendLinkedText(container, content) {
-  let offset = 0;
-  for (const match of content.matchAll(MARKDOWN_LINK_PATTERN)) {
-    container.append(document.createTextNode(content.slice(offset, match.index)));
-    try {
-      const url = new URL(match[2]);
-      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
-        throw new Error("Unsupported link URL.");
-      }
-      const link = document.createElement("a");
-      link.href = url.href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = match[1];
-      container.append(link);
-    } catch {
-      container.append(document.createTextNode(match[0]));
-    }
-    offset = match.index + match[0].length;
+// Renders assistant text as Markdown (headings, bold, italics, code, lists,
+// tables, quotes, links). It only builds DOM nodes and text nodes, never HTML
+// strings, so model output cannot inject markup.
+const INLINE_MARKDOWN_PATTERN = /(`+)([^`][\s\S]*?)\1(?!`)|\*\*([^\s*][\s\S]*?)\*\*|\[([^\]\n]{1,160})\]\((https?:\/\/[^\s)]+)\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/[^\s<>()\[\]]*[^\s<>()\[\].,;:!?'"*_])|\*([^\s*][^*\n]*?)\*/g;
+const FENCE_PATTERN = /^\s*(```|~~~)\s*[\w+#.-]*\s*$/;
+const HEADING_PATTERN = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
+const HORIZONTAL_RULE_PATTERN = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
+const LIST_ITEM_PATTERN = /^(\s*)([-*+•]|\d{1,9}[.)])\s+(.*)$/;
+const BLOCKQUOTE_PATTERN = /^\s{0,3}>/;
+const TABLE_SEPARATOR_PATTERN = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+const MARKDOWN_BORDER = "1px solid rgba(128, 128, 128, 0.45)";
+const MARKDOWN_SURFACE = "rgba(128, 128, 128, 0.16)";
+const MARKDOWN_MONOSPACE = "ui-monospace, Consolas, 'Courier New', monospace";
+
+function applyStyles(element, styles) {
+  Object.assign(element.style, styles);
+  return element;
+}
+
+function createSafeLink(href, label) {
+  try {
+    const url = new URL(href);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = label;
+    return link;
+  } catch {
+    return null;
   }
-  container.append(document.createTextNode(content.slice(offset)));
+}
+
+// Plain text where <br> tags (which models often use inside table cells) become line breaks.
+function appendTextWithBreaks(container, text) {
+  text.split(/<br\s*\/?>/i).forEach((part, index) => {
+    if (index > 0) container.append(document.createElement("br"));
+    if (part) container.append(document.createTextNode(part));
+  });
+}
+
+function appendInline(container, text) {
+  let offset = 0;
+  for (const match of text.matchAll(INLINE_MARKDOWN_PATTERN)) {
+    appendTextWithBreaks(container, text.slice(offset, match.index));
+    offset = match.index + match[0].length;
+
+    if (match[2] !== undefined) {
+      const code = document.createElement("code");
+      code.textContent = match[2];
+      applyStyles(code, {
+        fontFamily: MARKDOWN_MONOSPACE,
+        fontSize: "0.92em",
+        background: MARKDOWN_SURFACE,
+        padding: "0.1em 0.35em",
+        borderRadius: "4px"
+      });
+      container.append(code);
+    } else if (match[3] !== undefined) {
+      const strong = document.createElement("strong");
+      appendInline(strong, match[3]);
+      container.append(strong);
+    } else if (match[5] !== undefined) {
+      container.append(createSafeLink(match[5], match[4]) || document.createTextNode(match[0]));
+    } else if (match[6] !== undefined) {
+      container.append(createSafeLink(match[6], match[6]) || document.createTextNode(match[0]));
+    } else if (match[7] !== undefined) {
+      container.append(createSafeLink(match[7], match[7]) || document.createTextNode(match[0]));
+    } else {
+      const emphasis = document.createElement("em");
+      appendInline(emphasis, match[8]);
+      container.append(emphasis);
+    }
+  }
+  appendTextWithBreaks(container, text.slice(offset));
+}
+
+function isTableStart(lines, index) {
+  const next = lines[index + 1];
+  return lines[index].includes("|") &&
+    next !== undefined &&
+    next.includes("|") &&
+    TABLE_SEPARATOR_PATTERN.test(next);
+}
+
+function isBlockStart(lines, index) {
+  const line = lines[index];
+  return FENCE_PATTERN.test(line) ||
+    HEADING_PATTERN.test(line) ||
+    HORIZONTAL_RULE_PATTERN.test(line) ||
+    LIST_ITEM_PATTERN.test(line) ||
+    BLOCKQUOTE_PATTERN.test(line) ||
+    isTableStart(lines, index);
+}
+
+function splitTableRow(line) {
+  let row = line.trim();
+  if (row.startsWith("|")) row = row.slice(1);
+  if (row.endsWith("|") && !row.endsWith("\\|")) row = row.slice(0, -1);
+  return row.split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, "|"));
+}
+
+function styleTableCell(cell, alignment, isHeader) {
+  applyStyles(cell, {
+    border: MARKDOWN_BORDER,
+    padding: "6px 10px",
+    verticalAlign: "top",
+    textAlign: alignment || "left",
+    whiteSpace: "normal"
+  });
+  if (isHeader) applyStyles(cell, { background: MARKDOWN_SURFACE, fontWeight: "600" });
+}
+
+function renderTable(container, lines, start) {
+  const header = splitTableRow(lines[start]);
+  const alignments = splitTableRow(lines[start + 1]).map(cell => {
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    if (left && right) return "center";
+    if (right) return "right";
+    return left ? "left" : "";
+  });
+
+  const table = applyStyles(document.createElement("table"), { borderCollapse: "collapse" });
+  const headRow = table.createTHead().insertRow();
+  header.forEach((text, column) => {
+    const cell = document.createElement("th");
+    styleTableCell(cell, alignments[column], true);
+    appendInline(cell, text);
+    headRow.append(cell);
+  });
+
+  const body = table.createTBody();
+  let index = start + 2;
+  while (index < lines.length && lines[index].trim() && lines[index].includes("|")) {
+    const row = body.insertRow();
+    const values = splitTableRow(lines[index]);
+    header.forEach((_text, column) => {
+      const cell = document.createElement("td");
+      styleTableCell(cell, alignments[column], false);
+      appendInline(cell, values[column] ?? "");
+      row.append(cell);
+    });
+    index++;
+  }
+
+  const wrapper = applyStyles(document.createElement("div"), { overflowX: "auto", margin: "0 0 0.6em" });
+  wrapper.append(table);
+  container.append(wrapper);
+  return index;
+}
+
+function renderList(container, lines, start) {
+  const stack = [];
+  let lastItem = null;
+  let index = start;
+
+  while (index < lines.length) {
+    let line = lines[index];
+    if (!line.trim()) {
+      // A blank line only continues the list when another item follows it.
+      let next = index + 1;
+      while (next < lines.length && !lines[next].trim()) next++;
+      if (next >= lines.length || !LIST_ITEM_PATTERN.test(lines[next])) break;
+      index = next;
+      line = lines[index];
+    }
+    const match = line.match(LIST_ITEM_PATTERN);
+    if (!match || HORIZONTAL_RULE_PATTERN.test(line)) break;
+
+    const indent = match[1].replace(/\t/g, "    ").length;
+    const ordered = /\d/.test(match[2][0]);
+    while (stack.length && indent < stack[stack.length - 1].indent) stack.pop();
+
+    let top = stack[stack.length - 1];
+    let sameLevelParent = null;
+    if (top && indent === top.indent && (top.list.tagName === "OL") !== ordered) {
+      // The list type changed at the same level (bullets to numbers): start a new list.
+      sameLevelParent = top.parent;
+      stack.pop();
+      top = stack[stack.length - 1];
+    }
+    if (sameLevelParent || !top || indent > top.indent) {
+      const holder = sameLevelParent || (top && lastItem ? lastItem : container);
+      const list = document.createElement(ordered ? "ol" : "ul");
+      applyStyles(list, {
+        margin: holder === container ? "0 0 0.6em" : "0.2em 0 0.2em",
+        paddingLeft: "1.4em",
+        listStyleType: ordered ? "decimal" : "disc"
+      });
+      const number = Number(match[2].match(/\d+/)?.[0]);
+      if (ordered && number !== 1) list.start = number;
+      holder.append(list);
+      top = { indent, list, parent: holder };
+      stack.push(top);
+    }
+
+    const item = applyStyles(document.createElement("li"), { margin: "0.2em 0" });
+    appendInline(item, match[3]);
+    top.list.append(item);
+    lastItem = item;
+    index++;
+  }
+  return index;
+}
+
+function renderMarkdown(container, source) {
+  const lines = String(source).replace(/\r\n?/g, "\n").split("\n");
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) {
+      index++;
+      continue;
+    }
+
+    const fence = line.match(FENCE_PATTERN);
+    if (fence) {
+      const code = [];
+      index++;
+      while (index < lines.length && !lines[index].trim().startsWith(fence[1])) code.push(lines[index++]);
+      index++;
+      const pre = applyStyles(document.createElement("pre"), {
+        overflowX: "auto",
+        margin: "0 0 0.6em",
+        padding: "10px 12px",
+        background: MARKDOWN_SURFACE,
+        borderRadius: "8px",
+        whiteSpace: "pre"
+      });
+      const codeElement = applyStyles(document.createElement("code"), { fontFamily: MARKDOWN_MONOSPACE, fontSize: "0.92em" });
+      codeElement.textContent = code.join("\n");
+      pre.append(codeElement);
+      container.append(pre);
+      continue;
+    }
+
+    if (HORIZONTAL_RULE_PATTERN.test(line)) {
+      container.append(applyStyles(document.createElement("hr"), {
+        border: "none",
+        borderTop: MARKDOWN_BORDER,
+        margin: "0.8em 0"
+      }));
+      index++;
+      continue;
+    }
+
+    const heading = line.match(HEADING_PATTERN);
+    if (heading) {
+      const level = Math.min(heading[1].length + 2, 6);
+      const element = applyStyles(document.createElement(`h${level}`), {
+        margin: "0.8em 0 0.4em",
+        fontWeight: "700",
+        fontSize: level === 3 ? "1.15em" : level === 4 ? "1.05em" : "1em"
+      });
+      appendInline(element, heading[2]);
+      container.append(element);
+      index++;
+      continue;
+    }
+
+    if (isTableStart(lines, index)) {
+      index = renderTable(container, lines, index);
+      continue;
+    }
+
+    if (BLOCKQUOTE_PATTERN.test(line)) {
+      const quoted = [];
+      while (index < lines.length && BLOCKQUOTE_PATTERN.test(lines[index])) {
+        quoted.push(lines[index].replace(/^\s{0,3}>\s?/, ""));
+        index++;
+      }
+      const quote = applyStyles(document.createElement("blockquote"), {
+        margin: "0 0 0.6em",
+        padding: "0 0 0 0.8em",
+        borderLeft: "3px solid rgba(128, 128, 128, 0.6)"
+      });
+      renderMarkdown(quote, quoted.join("\n"));
+      container.append(quote);
+      continue;
+    }
+
+    if (LIST_ITEM_PATTERN.test(line)) {
+      index = renderList(container, lines, index);
+      continue;
+    }
+
+    const paragraph = applyStyles(document.createElement("p"), { margin: "0 0 0.6em" });
+    let firstLine = true;
+    while (index < lines.length && lines[index].trim() && (firstLine || !isBlockStart(lines, index))) {
+      if (!firstLine) paragraph.append(document.createElement("br"));
+      appendInline(paragraph, lines[index].trim());
+      firstLine = false;
+      index++;
+    }
+    container.append(paragraph);
+  }
+
+  if (container.lastElementChild) container.lastElementChild.style.marginBottom = "0";
+}
+
+// Appends assistant text as formatted Markdown.
+function appendLinkedText(container, content) {
+  renderMarkdown(container, content);
 }
 
 function createMessageElement(role, content, isError = false) {
@@ -1112,7 +1395,8 @@ async function send(text) {
   try {
     await saveConversations();
     const answer = await window.personalAI.sendChat(conversation);
-    pending.textContent = answer;
+    pending.replaceChildren();
+    appendLinkedText(pending, answer);
     conversation.push({ role: "assistant", content: answer });
     syncActiveConversation();
     await saveConversations();
