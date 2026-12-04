@@ -104,10 +104,40 @@ const storage = createStorage({
   getShortcutDefaults
 });
 
-const requestChatCompletion = createChatCompletionClient({
+let requestChatCompletion = createChatCompletionClient({
   endpoint: `${GROQ_BASE_URL}/chat/completions`,
   defaultModel: DEFAULT_MODEL
 });
+
+function buildChatClient(settings) {
+  const providers = [];
+  const primaryName = settings.provider || "groq";
+  const primaryBaseUrl = settings.baseUrl || GROQ_BASE_URL;
+  providers.push({
+    name: primaryName === "groq" ? "Groq" : "OpenAI-compatible",
+    endpoint: `${primaryBaseUrl.replace(/\/$/, "")}/chat/completions`,
+    defaultModel: settings.model || DEFAULT_MODEL,
+    isFallback: false
+  });
+  const fallback = settings.fallbackProvider;
+  if (fallback && fallback !== primaryName) {
+    const fallbackBaseUrl = settings.fallbackBaseUrl || GROQ_BASE_URL;
+    providers.push({
+      name: fallback === "groq" ? "Groq" : "OpenAI-compatible",
+      endpoint: `${fallbackBaseUrl.replace(/\/$/, "")}/chat/completions`,
+      defaultModel: settings.fallbackModel || settings.model || DEFAULT_MODEL,
+      isFallback: true
+    });
+  }
+  return createChatCompletionClient({
+    providers,
+    onFallback: providerName => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("chat:provider-fallback", { provider: providerName });
+      }
+    }
+  });
+}
 
 function applyHardwareAccelerationPreference() {
   try {
@@ -276,7 +306,12 @@ function getPersistablePreferences(settings) {
     useHardwareAcceleration: settings.useHardwareAcceleration,
     createDesktopShortcut: settings.createDesktopShortcut,
     createStartMenuShortcut: settings.createStartMenuShortcut,
-    theme: settings.theme
+    theme: settings.theme,
+    provider: settings.provider,
+    baseUrl: settings.baseUrl,
+    fallbackProvider: settings.fallbackProvider,
+    fallbackBaseUrl: settings.fallbackBaseUrl,
+    fallbackModel: settings.fallbackModel
   };
 }
 
@@ -880,7 +915,15 @@ function buildSettingsResponse(s) {
     createStartMenuShortcut: s.createStartMenuShortcut,
     theme: s.theme,
     hardwareAccelerationRestartRequired: s.useHardwareAcceleration !== hardwareAccelerationAtStartup,
-    provider: "Groq"
+    provider: s.provider === "groq" ? "Groq" : "OpenAI-compatible",
+    baseUrl: s.baseUrl || GROQ_BASE_URL,
+    fallbackProvider: s.fallbackProvider === "groq"
+      ? "Groq"
+      : s.fallbackProvider === "openai-compatible"
+        ? "OpenAI-compatible"
+        : "None",
+    fallbackBaseUrl: s.fallbackBaseUrl || "",
+    fallbackModel: s.fallbackModel || ""
   };
 }
 
@@ -933,7 +976,6 @@ function registerSettingsIpc() {
     if (settings && Object.hasOwn(settings, "aiMemory")) memorySettingsRevision++;
     const savedSettings = await storage.saveSettings({
       ...settings,
-      baseUrl: GROQ_BASE_URL,
       model: settings.model || DEFAULT_MODEL
     });
 
@@ -956,6 +998,8 @@ function registerSettingsIpc() {
     appLockRequired = savedSettings.appLockEnabled;
     appUnlocked = true;
     appLanguage = savedSettings.language;
+
+    requestChatCompletion = buildChatClient(await storage.readSettings());
     return savedSettings;
   });
 }
@@ -1095,6 +1139,7 @@ async function loadInitialState() {
     appUnlocked = !appLockRequired;
     appLanguage = initialSettings.language;
     applyLaunchOnStartupPreference(initialSettings);
+    requestChatCompletion = buildChatClient(initialSettings);
   } catch (error) {
     console.error("Could not apply the launch-on-startup preference.", error);
   }

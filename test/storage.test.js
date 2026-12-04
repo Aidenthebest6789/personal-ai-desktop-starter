@@ -80,6 +80,10 @@ test("settings and encrypted API key survive a new storage instance", async t =>
     animationsEnabled: true,
     reduceMotion: false,
     accentColor: "rose",
+    provider: "groq",
+    fallbackProvider: "",
+    fallbackBaseUrl: "",
+    fallbackModel: "",
     theme: "dark"
   });
 });
@@ -116,6 +120,10 @@ test("blank key preserves the existing encrypted key while updating the model", 
     animationsEnabled: true,
     reduceMotion: false,
     accentColor: "rose",
+    provider: "groq",
+    fallbackProvider: "",
+    fallbackBaseUrl: "",
+    fallbackModel: "",
     theme: "dark"
   });
 });
@@ -153,6 +161,10 @@ test("overlapping settings saves preserve a newly saved key", async t => {
     animationsEnabled: true,
     reduceMotion: false,
     accentColor: "rose",
+    provider: "groq",
+    fallbackProvider: "",
+    fallbackBaseUrl: "",
+    fallbackModel: "",
     theme: "dark"
   });
 });

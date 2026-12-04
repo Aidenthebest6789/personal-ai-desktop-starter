@@ -112,7 +112,12 @@ const SETTINGS_FIELDS = [
   { key: "useHardwareAcceleration", id: "useHardwareAcceleration", kind: "checkbox" },
   { key: "createDesktopShortcut", id: "createDesktopShortcut", kind: "checkbox" },
   { key: "createStartMenuShortcut", id: "createStartMenuShortcut", kind: "checkbox" },
-  { key: "theme", id: "themeMode", kind: "select", onChange: () => previewAppearance() }
+  { key: "theme", id: "themeMode", kind: "select", onChange: () => previewAppearance() },
+  { key: "provider", id: "aiProvider", kind: "select" },
+  { key: "baseUrl", id: "aiBaseUrl", kind: "text" },
+  { key: "fallbackProvider", id: "fallbackProvider", kind: "select" },
+  { key: "fallbackBaseUrl", id: "fallbackBaseUrl", kind: "text" },
+  { key: "fallbackModel", id: "fallbackModel", kind: "text" }
 ];
 
 /* ------------------------------------------------------------------------
@@ -1080,6 +1085,13 @@ async function send(text) {
     await saveConversations();
     if (isFirstMessage) generateConversationTitle(chat.id, content);
   } catch (error) {
+    if (error?.rateLimited) {
+      showAppNotification({
+        type: "failure",
+        title: "Rate limit reached",
+        message: error.message
+      });
+    }
     pending.textContent = errorMessage(error, "Something went wrong.");
     pending.classList.add("error");
     conversation.splice(initialMessageCount);
@@ -1440,4 +1452,15 @@ wireConversationEvents();
 wireSettingsEvents();
 wireUpdateEvents();
 wireLockScreenEvents();
+wireProviderFallbackEvents();
 boot();
+
+function wireProviderFallbackEvents() {
+  window.personalAI.onProviderFallback(({ provider }) => {
+    showAppNotification({
+      type: "failure",
+      title: "Rate limit reached — provider switched",
+      message: `The primary provider reached its rate limit. Responding via ${provider}. Your conversation is preserved.`
+    });
+  });
+}

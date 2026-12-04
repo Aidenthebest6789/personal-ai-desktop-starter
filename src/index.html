@@ -261,6 +261,37 @@
             </select>
             <div id="previewModelsNote" class="field-help" data-i18n="previewModels">Preview models may require access through your Groq account.</div>
 
+            <label for="aiProvider" data-i18n="aiProvider">AI provider</label>
+            <select id="aiProvider">
+              <option value="groq" data-i18n="providerGroq">Groq</option>
+              <option value="openai-compatible" data-i18n="providerOpenAiCompatible">OpenAI-compatible</option>
+            </select>
+            <div class="field-help" data-i18n="aiProviderDescription">The primary provider used to generate responses.</div>
+
+            <label for="aiBaseUrl" data-i18n="aiBaseUrl">Provider base URL</label>
+            <input id="aiBaseUrl" type="url" placeholder="https://api.groq.com/openai/v1" aria-describedby="aiBaseUrlNote">
+            <div id="aiBaseUrlNote" class="field-help" data-i18n="aiBaseUrlDescription">The base URL of the AI provider's chat completions endpoint.</div>
+
+            <div class="preference-card" style="margin-top:18px">
+              <div>
+                <label for="fallbackProvider" data-i18n="fallbackProvider">Fallback provider</label>
+                <p data-i18n="fallbackProviderDescription">Used automatically when the primary provider reaches its rate limit.</p>
+              </div>
+              <select id="fallbackProvider">
+                <option value="" data-i18n="fallbackNone">None</option>
+                <option value="groq" data-i18n="providerGroq">Groq</option>
+                <option value="openai-compatible" data-i18n="providerOpenAiCompatible">OpenAI-compatible</option>
+              </select>
+            </div>
+
+            <label for="fallbackBaseUrl" data-i18n="fallbackBaseUrl">Fallback base URL</label>
+            <input id="fallbackBaseUrl" type="url" placeholder="https://api.groq.com/openai/v1" aria-describedby="fallbackBaseUrlNote">
+            <div id="fallbackBaseUrlNote" class="field-help" data-i18n="fallbackBaseUrlDescription">The base URL of the fallback provider's chat completions endpoint.</div>
+
+            <label for="fallbackModel" data-i18n="fallbackModel">Fallback model</label>
+            <input id="fallbackModel" type="text" placeholder="e.g. openai/gpt-oss-120b" aria-describedby="fallbackModelNote">
+            <div id="fallbackModelNote" class="field-help" data-i18n="fallbackModelDescription">The model used by the fallback provider.</div>
+
             <div class="preference-card">
               <div>
                 <label for="responseLength" data-i18n="responseLength">Default response length</label>

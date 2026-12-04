@@ -94,7 +94,9 @@ const ENUM_PREFERENCES = {
   responseLength: { allowed: RESPONSE_LENGTHS, fallback: "balanced" },
   responsePersonality: { allowed: RESPONSE_PERSONALITIES, fallback: "friendly" },
   historyRetention: { allowed: HISTORY_RETENTION_PERIODS, fallback: "off" },
-  accentColor: { allowed: ACCENT_COLORS, fallback: "rose" }
+  accentColor: { allowed: ACCENT_COLORS, fallback: "rose" },
+  provider: { allowed: new Set(["groq", "openai-compatible"]), fallback: "groq" },
+  fallbackProvider: { allowed: new Set(["", "groq", "openai-compatible"]), fallback: "" }
 };
 
 // Error messages shown when an incoming (to-be-saved) enum value is invalid.
@@ -166,6 +168,15 @@ function hashPin(pin, salt) {
 
 function isValidMessage(message) {
   return Boolean(message) && MESSAGE_ROLES.has(message.role) && typeof message.content === "string";
+}
+
+function isValidUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function isValidConversation(item) {
@@ -415,13 +426,15 @@ function createStorage({
     return {
       apiKey,
       model: typeof raw.model === "string" && raw.model.trim() ? raw.model : DEFAULT_MODEL,
-      baseUrl: BASE_URL,
+      baseUrl: typeof raw.baseUrl === "string" && raw.baseUrl.trim() ? raw.baseUrl.trim() : BASE_URL,
       ...booleans,
       ...enums,
       hasAppLockPin,
       customPersonality,
       aiMemory,
-      theme
+      theme,
+      fallbackBaseUrl: typeof raw.fallbackBaseUrl === "string" ? raw.fallbackBaseUrl.trim() : "",
+      fallbackModel: typeof raw.fallbackModel === "string" ? raw.fallbackModel.trim() : ""
     };
   }
 
@@ -457,6 +470,12 @@ function createStorage({
     }
     if (settings.theme !== undefined && !THEME_MODES.has(settings.theme)) {
       throw new Error("The color theme setting must be dark, light, or system.");
+    }
+    if (settings.baseUrl !== undefined && settings.baseUrl !== "" && !isValidUrl(settings.baseUrl)) {
+      throw new Error("The AI provider base URL must be a valid https URL.");
+    }
+    if (settings.fallbackBaseUrl !== undefined && settings.fallbackBaseUrl !== "" && !isValidUrl(settings.fallbackBaseUrl)) {
+      throw new Error("The fallback base URL must be a valid https URL.");
     }
   }
 
@@ -494,7 +513,11 @@ function createStorage({
         model: typeof settings.model === "string" && settings.model.trim()
           ? settings.model.trim()
           : DEFAULT_MODEL,
-        baseUrl: BASE_URL
+        baseUrl: typeof settings.baseUrl === "string" && settings.baseUrl.trim()
+          ? settings.baseUrl.trim()
+          : BASE_URL,
+        fallbackBaseUrl: typeof settings.fallbackBaseUrl === "string" ? settings.fallbackBaseUrl.trim() : "",
+        fallbackModel: typeof settings.fallbackModel === "string" ? settings.fallbackModel.trim() : ""
       };
       for (const [key, fallback] of Object.entries(booleanDefaults)) {
         next[key] = settings[key] ?? current[key] ?? fallback;

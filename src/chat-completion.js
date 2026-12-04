@@ -2,6 +2,7 @@
 
 const { extractAssistantText } = require("./chat-response");
 
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const MAX_TOOL_ROUNDS = 3;
 const MAX_TOOL_CALLS_PER_ROUND = 3;
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -11,11 +12,14 @@ const MAX_RETRY_DELAY_MS = 10_000;
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 class ChatCompletionError extends Error {
-  constructor(message, { status, cause, retryable = false } = {}) {
+  constructor(message, { status, cause, retryable = false, provider = null, rateLimited = false, retryAfter = null } = {}) {
     super(message, { cause });
     this.name = "ChatCompletionError";
     this.status = status;
     this.retryable = retryable;
+    this.provider = provider;
+    this.rateLimited = rateLimited;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -69,9 +73,9 @@ async function fetchOnce(fetchImpl, endpoint, init, callerSignal) {
   } catch (error) {
     if (callerSignal?.aborted) throw cancelledError();
     if (timedOut) {
-      throw new ChatCompletionError("Groq did not respond in time. Try again.", { cause: error, retryable: true });
+      throw new ChatCompletionError("The AI provider did not respond in time. Try again.", { cause: error, retryable: true });
     }
-    throw new ChatCompletionError("Could not reach Groq. Check your internet connection.", { cause: error, retryable: true });
+    throw new ChatCompletionError("Could not reach the AI provider. Check your internet connection.", { cause: error, retryable: true });
   } finally {
     clearTimeout(timer);
     callerSignal?.removeEventListener("abort", onCallerAbort);
@@ -102,20 +106,32 @@ async function postWithRetry(fetchImpl, endpoint, init, callerSignal) {
   }
 }
 
-function httpError(response, data, usingTools) {
+function httpError(response, data, providerName, usingTools = false) {
   const { status } = response;
   const detail = data?.error?.message;
-  if (status === 401) return new ChatCompletionError("Invalid Groq API key. Check your key in Settings.", { status });
+  const header = response.headers?.get?.("retry-after");
+  const seconds = header === null || header === undefined || header === "" ? NaN : Number(header);
+  const retryAfter = Number.isFinite(seconds) ? Math.max(0, seconds) : null;
+  if (status === 401) {
+    return new ChatCompletionError(`Invalid ${providerName} API key. Check your key in Settings.`, { status, provider: providerName });
+  }
   if (status === 429) {
-    return new ChatCompletionError("Groq rate limit reached. Wait for your limit to reset or check your Groq usage.", { status });
+    const wait = retryAfter ? ` Try again in ${Math.ceil(retryAfter)} seconds.` : "";
+    return new ChatCompletionError(
+      `${providerName} rate limit reached. Wait for your limit to reset or check your ${providerName} usage.${wait}`,
+      { status, provider: providerName, rateLimited: true, retryAfter }
+    );
   }
   if (usingTools && status === 400) {
     return new ChatCompletionError(
-      `The selected Groq model could not use DuckDuckGo Search: ${detail || "model tool calling is unavailable."}`,
-      { status }
+      `The selected ${providerName} model could not use DuckDuckGo Search: ${detail || "model tool calling is unavailable."}`,
+      { status, provider: providerName }
     );
   }
-  return new ChatCompletionError(detail || `Groq request failed (${status}).`, { status });
+  if (detail) {
+    return new ChatCompletionError(`${providerName} request failed: ${detail}`, { status, provider: providerName });
+  }
+  return new ChatCompletionError(`${providerName} request failed (${status}).`, { status, provider: providerName });
 }
 
 function buildRequestBody({ model, transcript, temperature, maxTokens, tools }) {
@@ -143,7 +159,7 @@ async function runToolCalls(toolCalls, toolExecutor) {
   return results;
 }
 
-function createChatCompletionClient({ endpoint, defaultModel, fetchImpl = globalThis.fetch }) {
+function createProviderClient({ name, endpoint, defaultModel, fetchImpl }) {
   if (typeof endpoint !== "string" || !endpoint.trim()) {
     throw new Error("A chat completion endpoint is required.");
   }
@@ -151,7 +167,7 @@ function createChatCompletionClient({ endpoint, defaultModel, fetchImpl = global
     throw new Error("Fetch is not available for chat completions.");
   }
 
-  return async function requestChatCompletion(
+  async function requestChatCompletion(
     settings,
     messages,
     { temperature = 0.7, maxTokens = 2048, tools, toolExecutor, signal } = {}
@@ -160,13 +176,13 @@ function createChatCompletionClient({ endpoint, defaultModel, fetchImpl = global
       throw new ChatCompletionError("Chat messages must be provided as a list.");
     }
     if (typeof settings?.apiKey !== "string" || !settings.apiKey.trim()) {
-      throw new ChatCompletionError("Add your Groq API key in Settings.");
+      throw new ChatCompletionError(`Add your ${name} API key in Settings.`);
     }
 
     const model = settings.model || defaultModel;
     const usingTools = Boolean(tools?.length);
     const headers = {
-      "Authorization": `Bearer ${settings.apiKey.trim()}`,
+      Authorization: `Bearer ${settings.apiKey.trim()}`,
       "Content-Type": "application/json"
     };
     const transcript = [...messages];
@@ -179,7 +195,7 @@ function createChatCompletionClient({ endpoint, defaultModel, fetchImpl = global
         { method: "POST", headers, body: JSON.stringify(body) },
         signal
       );
-      if (!response.ok) throw httpError(response, data, usingTools);
+      if (!response.ok) throw httpError(response, data, name, usingTools);
 
       const message = data?.choices?.[0]?.message;
       if (!message || typeof message !== "object") {
@@ -203,7 +219,85 @@ function createChatCompletionClient({ endpoint, defaultModel, fetchImpl = global
       });
       transcript.push(...await runToolCalls(toolCalls, toolExecutor));
     }
+  }
+
+  requestChatCompletion.providerName = name;
+  return requestChatCompletion;
+}
+
+// Builds a chat client over an ordered list of providers. The first provider is tried first.
+// When a provider hits a rate limit and another provider is configured, the request is
+// retried on the next provider. Rate-limit retries within a provider are capped (see
+// MAX_ATTEMPTS) so the client never loops forever.
+function createChatCompletionClient({ endpoint, defaultModel, providers, fetchImpl = globalThis.fetch, onFallback }) {
+  if (typeof fetchImpl !== "function") {
+    throw new Error("Fetch is not available for chat completions.");
+  }
+
+  let providerSpecs;
+  if (Array.isArray(providers) && providers.length > 0) {
+    providerSpecs = providers;
+  } else {
+    if (typeof endpoint !== "string" || !endpoint.trim()) {
+      throw new Error("A chat completion endpoint is required.");
+    }
+    providerSpecs = [
+      { name: "Groq", endpoint, defaultModel: defaultModel || DEFAULT_MODEL, isFallback: false }
+    ];
+  }
+
+  const clients = providerSpecs.map(spec => {
+    if (typeof spec.name !== "string" || !spec.name.trim()) {
+      throw new Error("A provider name is required.");
+    }
+    return createProviderClient({
+      name: spec.name,
+      endpoint: spec.endpoint,
+      defaultModel: spec.defaultModel,
+      fetchImpl
+    });
+  });
+
+  return async function requestChatCompletion(
+    settings,
+    messages,
+    { temperature = 0.7, maxTokens = 2048, tools, toolExecutor, signal } = {}
+  ) {
+    if (!Array.isArray(messages)) {
+      throw new ChatCompletionError("Chat messages must be provided as a list.");
+    }
+
+    let lastError;
+    for (let index = 0; index < clients.length; index++) {
+      const client = clients[index];
+      const isLast = index === clients.length - 1;
+      const callSettings = specNeedsFallbackModel(providerSpecs[index], settings)
+        ? { ...settings, model: settings.fallbackModel || settings.model }
+        : settings;
+      try {
+        const answer = await client(callSettings, messages, { temperature, maxTokens, tools, toolExecutor, signal });
+        if (index > 0 && typeof onFallback === "function") {
+          onFallback(client.providerName);
+        }
+        return answer;
+      } catch (error) {
+        lastError = error;
+        if (error?.rateLimited === true && !isLast) {
+          console.error(
+            `The ${client.providerName} provider hit its rate limit; falling back to the next provider.`,
+            error
+          );
+          continue;
+        }
+        throw error;
+      }
+    }
+    throw lastError;
   };
+}
+
+function specNeedsFallbackModel(spec, settings) {
+  return Boolean(spec.isFallback && settings);
 }
 
 module.exports = { createChatCompletionClient, ChatCompletionError };
