@@ -3,8 +3,8 @@
 const { extractAssistantText } = require("./chat-response");
 
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
-const MAX_TOOL_ROUNDS = 5;
-const MAX_TOOL_CALLS_PER_ROUND = 3;
+const MAX_TOOL_ROUNDS = 8;
+const MAX_TOOL_CALLS_PER_ROUND = 6;
 const REQUEST_TIMEOUT_MS = 60_000;
 const MAX_ATTEMPTS = 3;
 const RETRY_BASE_DELAY_MS = 500;
@@ -134,11 +134,11 @@ function httpError(response, data, providerName, usingTools = false) {
   return new ChatCompletionError(`${providerName} request failed (${status}).`, { status, provider: providerName });
 }
 
-function buildRequestBody({ model, transcript, temperature, maxTokens, tools }) {
+function buildRequestBody({ model, transcript, temperature, maxTokens, tools, toolsExhausted }) {
   const body = { model, messages: transcript, temperature, max_tokens: maxTokens };
   if (tools?.length) {
     body.tools = tools;
-    body.tool_choice = "auto";
+    body.tool_choice = toolsExhausted ? "none" : "auto";
   }
   return body;
 }
@@ -188,7 +188,8 @@ function createProviderClient({ name, endpoint, defaultModel, fetchImpl }) {
     const transcript = [...messages];
 
     for (let toolRounds = 0; ; toolRounds++) {
-      const body = buildRequestBody({ model, transcript, temperature, maxTokens, tools });
+      const toolsExhausted = toolRounds >= MAX_TOOL_ROUNDS;
+      const body = buildRequestBody({ model, transcript, temperature, maxTokens, tools, toolsExhausted });
       const { response, data } = await postWithRetry(
         fetchImpl,
         endpoint,
@@ -208,19 +209,20 @@ function createProviderClient({ name, endpoint, defaultModel, fetchImpl }) {
       if (!usingTools || typeof toolExecutor !== "function") {
         throw new ChatCompletionError("The model requested a tool that is not available.");
       }
-      if (toolCalls.length > MAX_TOOL_CALLS_PER_ROUND || toolRounds >= MAX_TOOL_ROUNDS) {
+      if (toolsExhausted) {
         throw new ChatCompletionError(
           "The assistant used web search too many times in this conversation. Try asking a simpler question or start a new chat.",
           { status: 422 }
         );
       }
 
+      const callsToRun = toolCalls.slice(0, MAX_TOOL_CALLS_PER_ROUND);
       transcript.push({
         role: "assistant",
         content: typeof message.content === "string" ? message.content : null,
-        tool_calls: toolCalls
+        tool_calls: callsToRun
       });
-      transcript.push(...await runToolCalls(toolCalls, toolExecutor));
+      transcript.push(...await runToolCalls(callsToRun, toolExecutor));
     }
   }
 
