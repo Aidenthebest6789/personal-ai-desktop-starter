@@ -1088,8 +1088,7 @@ async function refreshSettings() {
   });
 
   applyAppearance(settings);
-  window.applyLocale(settings.language);
-  updateMainViewChrome();
+  updateMainViewChrome(); // also applies the saved language
 
   $("modelName").textContent = settings.model.split("/").pop();
   $("connectionText").textContent = settings.hasApiKey ? "AI configuration saved" : "API key needed";
@@ -1694,52 +1693,66 @@ async function initializeApplication() {
   if (applicationInitialized) return;
   applicationInitialized = true;
 
-  try {
-    conversations = await window.personalAI.loadHistory();
-    const mostRecent = sortConversationsByRecent()[0];
-    if (mostRecent) {
-      activeConversationId = mostRecent.id;
-      renderHistory(mostRecent.messages);
-    } else {
-      renderHistory([]);
-    }
-    renderConversationList();
-    await refreshSettings();
-    await refreshDuckDuckGoPluginStatus();
+  // Load settings and history in parallel. Settings apply the theme and language,
+  // so they are applied before the history is rendered (renderHistory uses them).
+  const [settingsResult, historyResult] = await Promise.allSettled([
+    refreshSettings(),
+    window.personalAI.loadHistory()
+  ]);
 
-    for (const chat of conversations) {
-      if (!needsGeneratedTitle(chat)) continue;
-      const firstPrompt = chat.messages.find(message => message.role === "user")?.content;
-      if (firstPrompt) {
-        chat.title = fallbackConversationTitle(firstPrompt);
-        generateConversationTitle(chat.id, firstPrompt);
-      }
-    }
+  if (historyResult.status === "fulfilled") {
+    conversations = historyResult.value;
+    const mostRecent = sortConversationsByRecent()[0];
+    if (mostRecent) activeConversationId = mostRecent.id;
+    renderHistory(mostRecent ? mostRecent.messages : []);
     renderConversationList();
-    await saveConversations();
-  } catch (error) {
+  }
+
+  const failure = [settingsResult, historyResult].find(result => result.status === "rejected");
+  if (failure) {
     $("connectionText").textContent = "Settings unavailable";
     showAppNotification({
       type: "failure",
       title: "Personal AI could not load its local data",
-      message: errorMessage(error, "Check local storage permissions.")
+      message: errorMessage(failure.reason, "Check local storage permissions.")
     });
   }
 
-  try {
-    $("currentVersion").textContent = await window.personalAI.getAppVersion();
-  } catch {
-    $("currentVersion").textContent = "Unavailable";
-  }
+  // Everything else is non-essential. Run it after the first paint so the
+  // window is usable immediately.
+  requestAnimationFrame(() => setTimeout(runDeferredStartup, 0));
+}
 
-  try {
-    showAppNotification(await window.personalAI.getStartupUpdateResult());
-  } catch (error) {
-    showAppNotification({
+// Work that must not delay the first paint: version label, previous-update
+// result, and repairing placeholder chat titles. The DuckDuckGo plugin status
+// is NOT loaded here; it loads when the Plugins page is opened.
+function runDeferredStartup() {
+  window.personalAI.getAppVersion()
+    .then(version => { $("currentVersion").textContent = version; })
+    .catch(() => { $("currentVersion").textContent = "Unavailable"; });
+
+  window.personalAI.getStartupUpdateResult()
+    .then(showAppNotification)
+    .catch(error => showAppNotification({
       type: "failure",
       title: "Update status could not be loaded",
       message: errorMessage(error, "The app could not confirm the previous update.")
-    });
+    }));
+
+  let titlesChanged = false;
+  for (const chat of conversations) {
+    if (!needsGeneratedTitle(chat)) continue;
+    const firstPrompt = chat.messages.find(message => message.role === "user")?.content;
+    if (firstPrompt) {
+      chat.title = fallbackConversationTitle(firstPrompt);
+      generateConversationTitle(chat.id, firstPrompt);
+      titlesChanged = true;
+    }
+  }
+  if (titlesChanged) {
+    renderConversationList();
+    // Only rewrite the history file when something actually changed.
+    saveConversations().catch(error => console.error("Could not save repaired chat titles.", error));
   }
 }
 
@@ -1753,6 +1766,7 @@ async function boot() {
       $("appUnlockPin").focus();
       return;
     }
+    $("appShell").hidden = false;
     await initializeApplication();
   } catch (error) {
     showAppNotification({

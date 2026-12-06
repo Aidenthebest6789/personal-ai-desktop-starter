@@ -298,11 +298,16 @@ async function readJsonAfterPendingWrite(file, fallback) {
 function createStorage({
   userDataPath,
   safeStorage,
-  getShortcutDefaults = () => ({
+  getShortcutDefaults: readShortcutDefaults = () => ({
     createDesktopShortcut: true,
     createStartMenuShortcut: true
   })
 }) {
+  // The shortcut defaults hit the file system (synchronously) and are only needed when a
+  // setting has never been saved, so compute them once instead of on every readSettings().
+  let shortcutDefaultsCache = null;
+  const getShortcutDefaults = () => (shortcutDefaultsCache ??= readShortcutDefaults());
+
   const settingsFile = () => path.join(userDataPath(), "settings.json");
   const historyFile = () => path.join(userDataPath(), "history.json");
   const pluginSettingsFile = () => path.join(userDataPath(), "plugin-settings.json");

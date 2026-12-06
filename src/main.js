@@ -1,7 +1,7 @@
 /* ==========================================================================
    Personal AI - Electron main process
    --------------------------------------------------------------------------
-   1. Imports
+   1. Imports & startup trace
    2. Constants
    3. Application state
    4. Startup configuration
@@ -9,21 +9,41 @@
    6. Preferences helpers
    7. DuckDuckGo Search plugin
    8. AI memory
-   9. Auto-updater
+   9. Auto-updater (loaded on first use)
   10. Main window
   11. IPC handlers
   12. App lifecycle
    ========================================================================== */
 
 /* ------------------------------------------------------------------------
-   1. Imports
+   1. Imports & startup trace
    ------------------------------------------------------------------------ */
+   require("node:module").enableCompileCache?.();
 
 const { app, BrowserWindow, dialog, ipcMain, safeStorage, shell } = require("electron");
-const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
 const path = require("path");
 const { pathToFileURL } = require("node:url");
+
+// Opt-in startup profiler. Set PERSONAL_AI_TRACE_STARTUP=1 before launching and a timeline is
+// appended to "startup-trace.log" in the app's data folder. Times are ms since the process started.
+const TRACE_STARTUP = Boolean(process.env.PERSONAL_AI_TRACE_STARTUP);
+let traceHeaderWritten = false;
+
+function traceStartup(label) {
+  if (!TRACE_STARTUP) return;
+  try {
+    const logFile = path.join(app.getPath("userData"), "startup-trace.log");
+    const header = traceHeaderWritten ? "" : `\n--- ${new Date().toISOString()} ---\n`;
+    traceHeaderWritten = true;
+    const elapsed = String(Math.round(process.uptime() * 1000)).padStart(6);
+    fs.appendFileSync(logFile, `${header}${elapsed} ms  ${label}\n`, "utf8");
+  } catch {
+    // Tracing must never affect the app.
+  }
+}
+
+traceStartup("main script started");
 
 const { buildChatMessages } = require("./chat-policy");
 const { createChatCompletionClient } = require("./chat-completion");
@@ -31,6 +51,8 @@ const { normalizeConversationTitle } = require("./chat-response");
 const { DuckDuckGoMcpServer } = require("./plugins/duckduckgo-mcp-server");
 const { createStorage } = require("./storage");
 const { getUpdateCheckStatus } = require("./update-status");
+
+traceStartup("modules loaded");
 
 /* ------------------------------------------------------------------------
    2. Constants
@@ -40,6 +62,12 @@ const APP_DISPLAY_NAME = "Personal AI";
 
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
+
+// The window is shown on first paint, or after this long if the first paint is slow.
+const SHOW_WINDOW_FALLBACK_MS = 400;
+// Work that is not needed to show the window waits until the page has loaded.
+const DEFERRED_WORK_DELAY_MS = 1000;
+const UPDATE_CHECK_DELAY_MS = 5000;
 
 const DUCKDUCKGO_ASSISTANT_INSTRUCTIONS = [
   "DuckDuckGo Search MCP tools are available, including search, fetch_content, and expand_link.",
@@ -53,12 +81,17 @@ const DUCKDUCKGO_ASSISTANT_INSTRUCTIONS = [
    3. Application state
    ------------------------------------------------------------------------ */
 
+// Startup: settled once the saved settings (app lock, language, chat client) are loaded.
+// Every IPC handler waits for it, so the window can open before it finishes.
+let initialStateReady = Promise.resolve();
+
 // Window
 let mainWindow;
 let skipCloseConfirmation = false;
 let confirmingWindowClose = false;
 
 // Updates
+let autoUpdaterInstance = null;
 let availableUpdateVersion = null;
 let downloadedUpdateVersion = null;
 let installingUpdate = false;
@@ -90,13 +123,6 @@ let hardwareAccelerationAtStartup = true;
 if (process.platform === "win32") {
   app.setAppUserModelId("local.personalaidesktop");
 }
-
-autoUpdater.autoDownload = true;
-autoUpdater.autoInstallOnAppQuit = false;
-autoUpdater.requestHeaders = {
-  "Cache-Control": "no-cache",
-  "Pragma": "no-cache"
-};
 
 const storage = createStorage({
   userDataPath: () => app.getPath("userData"),
@@ -573,7 +599,7 @@ function queueAiMemoryUpdate(settings, messages) {
 }
 
 /* ------------------------------------------------------------------------
-   9. Auto-updater
+   9. Auto-updater (loaded on first use)
    ------------------------------------------------------------------------ */
 
 function sendUpdateStatus(status) {
@@ -592,7 +618,7 @@ function writeUpdaterLog(level, message) {
   }
 }
 
-function registerAutoUpdaterEvents() {
+function registerAutoUpdaterEvents(autoUpdater) {
   autoUpdater.on("checking-for-update", () => {
     sendUpdateStatus({ status: "checking", message: "Checking for updates…" });
   });
@@ -634,7 +660,28 @@ function registerAutoUpdaterEvents() {
   });
 }
 
-registerAutoUpdaterEvents();
+// electron-updater is slow to load and only matters in the installed app, so it is loaded
+// (and configured) the first time an update action needs it instead of at launch.
+function getAutoUpdater() {
+  if (autoUpdaterInstance) return autoUpdaterInstance;
+
+  const { autoUpdater } = require("electron-updater");
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.requestHeaders = {
+    "Cache-Control": "no-cache",
+    "Pragma": "no-cache"
+  };
+  autoUpdater.logger = {
+    info: message => writeUpdaterLog("INFO", message),
+    warn: message => writeUpdaterLog("WARN", message),
+    error: message => writeUpdaterLog("ERROR", message)
+  };
+  registerAutoUpdaterEvents(autoUpdater);
+
+  autoUpdaterInstance = autoUpdater;
+  return autoUpdaterInstance;
+}
 
 /* ------------------------------------------------------------------------
    10. Main window
@@ -689,14 +736,29 @@ function handleWindowClose(event) {
 }
 
 function registerWindowEvents(win) {
-  win.once("ready-to-show", () => {
+  // Show on first paint, but never leave the user staring at nothing if that paint is slow.
+  // The window has a dark backgroundColor, so showing it early does not flash white.
+  let shown = false;
+  let fallbackTimer = null;
+  const showWindow = () => {
+    if (shown || win.isDestroyed()) return;
+    shown = true;
+    clearTimeout(fallbackTimer);
     win.show();
     win.focus();
+    traceStartup("window shown");
+  };
+
+  win.once("ready-to-show", () => {
+    traceStartup("first paint (ready-to-show)");
+    showWindow();
   });
+  fallbackTimer = setTimeout(showWindow, SHOW_WINDOW_FALLBACK_MS);
 
   win.on("close", handleWindowClose);
 
   win.once("closed", () => {
+    clearTimeout(fallbackTimer);
     skipCloseConfirmation = false;
     if (appLockRequired) appUnlocked = false;
   });
@@ -753,17 +815,27 @@ function createWindow() {
    11. IPC handlers
    ------------------------------------------------------------------------ */
 
+// Registers an IPC handler that first waits for the saved settings to load. That lets the window
+// open before startup finishes, while guaranteeing the renderer never sees a half-initialised app
+// (for example an unlocked app when the app lock is actually enabled).
+function handleIpc(channel, handler) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    await initialStateReady;
+    return handler(event, ...args);
+  });
+}
+
 // ---- App info & lock screen ----------------------------------------------
 
 function registerAppIpc() {
-  ipcMain.handle("app:version", () => app.getVersion());
+  handleIpc("app:version", () => app.getVersion());
 
-  ipcMain.handle("app:lock-state", () => ({
+  handleIpc("app:lock-state", () => ({
     locked: appLockRequired && !appUnlocked,
     language: appLanguage
   }));
 
-  ipcMain.handle("app:unlock", async (_event, pin) => {
+  handleIpc("app:unlock", async (_event, pin) => {
     if (!appLockRequired || appUnlocked) return { success: true };
     if (Date.now() < unlockBlockedUntil) {
       const seconds = Math.ceil((unlockBlockedUntil - Date.now()) / 1000);
@@ -788,12 +860,12 @@ function registerAppIpc() {
 // ---- Plugins -------------------------------------------------------------
 
 function registerPluginIpc() {
-  ipcMain.handle("plugins:duckduckgo:get", async () => {
+  handleIpc("plugins:duckduckgo:get", async () => {
     requireUnlockedApp();
     return getDuckDuckGoPluginStatus();
   });
 
-  ipcMain.handle("plugins:duckduckgo:set-enabled", async (_event, enabled) => {
+  handleIpc("plugins:duckduckgo:set-enabled", async (_event, enabled) => {
     requireUnlockedApp();
     if (typeof enabled !== "boolean") {
       throw new Error("DuckDuckGo Search must be enabled or disabled with a boolean value.");
@@ -812,9 +884,9 @@ function registerPluginIpc() {
 // ---- Updates -------------------------------------------------------------
 
 function registerUpdateIpc() {
-  ipcMain.handle("updates:startup-result", () => storage.consumeUpdateResult(app.getVersion()));
+  handleIpc("updates:startup-result", () => storage.consumeUpdateResult(app.getVersion()));
 
-  ipcMain.handle("updates:check", async () => {
+  handleIpc("updates:check", async () => {
     if (!app.isPackaged) {
       return { status: "development", message: "Update checks are available in the installed app." };
     }
@@ -836,12 +908,12 @@ function registerUpdateIpc() {
     }
   });
 
-  ipcMain.handle("updates:download", async () => {
+  handleIpc("updates:download", async () => {
     if (!app.isPackaged) throw new Error("Install the app to download updates.");
     if (!availableUpdateVersion) throw new Error("Check for updates before downloading.");
     const targetVersion = availableUpdateVersion;
     try {
-      await autoUpdater.downloadUpdate();
+      await getAutoUpdater().downloadUpdate();
       return true;
     } catch (error) {
       try {
@@ -853,9 +925,10 @@ function registerUpdateIpc() {
     }
   });
 
-  ipcMain.handle("updates:install", async () => {
+  handleIpc("updates:install", async () => {
     if (!app.isPackaged) throw new Error("Install the app to apply updates.");
     if (!downloadedUpdateVersion) throw new Error("Download an update before installing it.");
+    const autoUpdater = getAutoUpdater();
     const settings = await storage.readSettings();
     const relaunchAfterUpdate = settings.autoRelaunchAfterUpdate;
     await storage.recordPendingUpdate(app.getVersion(), downloadedUpdateVersion);
@@ -875,7 +948,7 @@ function registerUpdateIpc() {
 
 async function runUpdateCheck() {
   if (!updateCheckPromise) {
-    updateCheckPromise = autoUpdater.checkForUpdates();
+    updateCheckPromise = getAutoUpdater().checkForUpdates();
   }
   try {
     return await updateCheckPromise;
@@ -963,13 +1036,13 @@ async function rollbackSettings(previousSettings, previousAppLockRecord) {
 }
 
 function registerSettingsIpc() {
-  ipcMain.handle("settings:get", async () => {
+  handleIpc("settings:get", async () => {
     requireUnlockedApp();
     const s = await storage.readSettings();
     return buildSettingsResponse(s);
   });
 
-  ipcMain.handle("settings:save", async (_event, settings) => {
+  handleIpc("settings:save", async (_event, settings) => {
     requireUnlockedApp();
     const previousSettings = await storage.readSettings();
     const previousAppLockRecord = await storage.getAppLockRecord();
@@ -1014,7 +1087,7 @@ function getMaxTokens(responseLength) {
 
 function registerChatIpc() {
   // Send a chat message to Groq
-  ipcMain.handle("chat:send", async (_event, payload) => {
+  handleIpc("chat:send", async (_event, payload) => {
     requireUnlockedApp();
     const settings = await storage.readSettings();
 
@@ -1052,7 +1125,7 @@ function registerChatIpc() {
   });
 
   // Generate a short conversation title
-  ipcMain.handle("chat:title", async (_event, prompt) => {
+  handleIpc("chat:title", async (_event, prompt) => {
     requireUnlockedApp();
     const settings = await storage.readSettings();
     if (!settings.apiKey) throw new Error("Add your Groq API key in Settings first.");
@@ -1073,21 +1146,21 @@ function registerChatIpc() {
 // ---- Chat history & local data -------------------------------------------
 
 function registerHistoryIpc() {
-  ipcMain.handle("history:load", async () => {
+  handleIpc("history:load", async () => {
     requireUnlockedApp();
     const settings = await storage.readSettings();
     if (!settings.saveChatHistory) return [];
     return storage.loadHistory({ retentionDays: settings.historyRetention });
   });
 
-  ipcMain.handle("history:save", async (_event, history) => {
+  handleIpc("history:save", async (_event, history) => {
     requireUnlockedApp();
     const settings = await storage.readSettings();
     if (!settings.saveChatHistory) return false;
     return storage.saveHistory(history);
   });
 
-  ipcMain.handle("history:clear", async () => {
+  handleIpc("history:clear", async () => {
     requireUnlockedApp();
     await storage.clearHistory();
     return true;
@@ -1095,7 +1168,7 @@ function registerHistoryIpc() {
 }
 
 function registerDataIpc() {
-  ipcMain.handle("data:info", async () => {
+  handleIpc("data:info", async () => {
     requireUnlockedApp();
     const settings = await storage.readSettings();
     const sizes = await storage.getDataFileSizes();
@@ -1110,7 +1183,7 @@ function registerDataIpc() {
     };
   });
 
-  ipcMain.handle("data:open", async () => {
+  handleIpc("data:open", async () => {
     requireUnlockedApp();
     const error = await shell.openPath(app.getPath("userData"));
     if (error) throw new Error(`Could not open the local data folder: ${error}`);
@@ -1143,41 +1216,54 @@ async function loadInitialState() {
   } catch (error) {
     console.error("Could not apply the launch-on-startup preference.", error);
   }
+}
+
+// Things the window does not need in order to appear: starting the search plugin and tidying
+// shortcut icons. They run shortly after the page has loaded so they cannot compete with it.
+function runDeferredStartupWork() {
+  traceStartup("deferred startup work begins");
 
   loadConfiguredPlugins().catch(error => {
     duckDuckGoPluginError = error.message || "DuckDuckGo Search could not be loaded.";
     console.error("Could not load Personal AI plugins.", error);
   });
-}
 
-function checkForUpdatesOnStartup() {
-  mainWindow.webContents.once("did-finish-load", async () => {
-    if (!app.isPackaged) return;
-    try {
-      const settings = await storage.readSettings();
-      if (!settings.autoCheckForUpdates) return;
-      await runUpdateCheck();
-    } catch (error) {
-      sendUpdateStatus({ status: "error", message: error.message || "Update check failed." });
-    }
-  });
-}
-
-app.whenReady().then(async () => {
-  autoUpdater.logger = {
-    info: message => writeUpdaterLog("INFO", message),
-    warn: message => writeUpdaterLog("WARN", message),
-    error: message => writeUpdaterLog("ERROR", message)
-  };
-
-  registerIpcHandlers();
-  await loadInitialState();
-
-  createWindow();
   refreshExistingShortcutIcons().catch(error => {
     console.error("Could not refresh Personal AI shortcut icons.", error);
   });
-  checkForUpdatesOnStartup();
+}
+
+async function checkForUpdatesOnStartup() {
+  if (!app.isPackaged) return;
+  try {
+    const settings = await storage.readSettings();
+    if (!settings.autoCheckForUpdates) return;
+    await runUpdateCheck();
+  } catch (error) {
+    sendUpdateStatus({ status: "error", message: error.message || "Update check failed." });
+  }
+}
+
+function scheduleDeferredStartupWork() {
+  mainWindow.webContents.once("did-finish-load", () => {
+    traceStartup("page finished loading");
+    setTimeout(runDeferredStartupWork, DEFERRED_WORK_DELAY_MS);
+    setTimeout(checkForUpdatesOnStartup, UPDATE_CHECK_DELAY_MS);
+  });
+}
+
+app.whenReady().then(() => {
+  traceStartup("app ready");
+
+  registerIpcHandlers();
+
+  // Open the window first and load saved settings while it loads. IPC handlers wait for
+  // initialStateReady, so the app lock and language are always applied before the page can use them.
+  createWindow();
+  traceStartup("window created");
+
+  initialStateReady = loadInitialState().then(() => traceStartup("saved settings loaded"));
+  scheduleDeferredStartupWork();
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
