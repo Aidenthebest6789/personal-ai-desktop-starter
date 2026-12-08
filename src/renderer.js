@@ -913,35 +913,35 @@ function renderDuckDuckGoPluginStatus(status) {
   if (status.error) {
     badge.textContent = "Unavailable";
     badge.classList.add("error");
-    hint.textContent = "The MCP server is unavailable. Check the message below and try again.";
+    hint.textContent = "Web search is unavailable. Check the message below and try again.";
     message.textContent = status.error;
   } else if (status.serverStatus === "starting") {
     badge.textContent = "Starting";
     badge.classList.add("enabled");
-    hint.textContent = "Starting uvx duckduckgo-mcp-server…";
-    message.textContent = "Starting the DuckDuckGo MCP server.";
+    hint.textContent = "Starting web search…";
+    message.textContent = "Starting DuckDuckGo Search.";
   } else if (status.serverStatus === "stopping") {
     badge.textContent = "Stopping";
-    hint.textContent = "Stopping uvx duckduckgo-mcp-server…";
-    message.textContent = "Stopping the DuckDuckGo MCP server.";
+    hint.textContent = "Stopping web search…";
+    message.textContent = "Stopping DuckDuckGo Search.";
   } else if (status.serverRunning && !enabled) {
     badge.textContent = "Running";
     badge.classList.add("enabled");
-    hint.textContent = "The MCP server started. Finishing plugin setup.";
-    message.textContent = "uvx duckduckgo-mcp-server is running.";
+    hint.textContent = "Web search started. Finishing plugin setup.";
+    message.textContent = "DuckDuckGo Search is on.";
   } else if (enabled && status.active && status.serverRunning) {
     badge.textContent = "Running";
     badge.classList.add("enabled");
-    hint.textContent = "The DuckDuckGo MCP server is running and the assistant can search the web.";
-    message.textContent = "uvx duckduckgo-mcp-server is running.";
+    hint.textContent = "On. The assistant can search the web.";
+    message.textContent = "DuckDuckGo Search is on.";
   } else if (status.installed) {
     badge.textContent = "Running · disabled";
-    hint.textContent = "Disabled. The MCP server is stopped and unavailable to the assistant.";
-    message.textContent = "DuckDuckGo Search is installed but disabled.";
+    hint.textContent = "Off. Turn this on to let the assistant search the web.";
+    message.textContent = "DuckDuckGo Search is off.";
   } else {
     badge.textContent = "Available";
-    hint.textContent = "Enabling starts uvx duckduckgo-mcp-server. Astral uv must be installed.";
-    message.textContent = "The DuckDuckGo MCP server is stopped.";
+    hint.textContent = "Off. Turn this on to let the assistant search the web.";
+    message.textContent = "DuckDuckGo Search is off.";
   }
 }
 
@@ -964,8 +964,8 @@ async function handleDuckDuckGoToggle(event) {
   const enabled = toggle.checked;
   toggle.disabled = true;
   $("duckDuckGoPluginStatus").textContent = enabled
-    ? "Starting the DuckDuckGo MCP server…"
-    : "Stopping the DuckDuckGo MCP server…";
+    ? "Turning on DuckDuckGo Search…"
+    : "Turning off DuckDuckGo Search…";
   try {
     const status = await window.personalAI.setDuckDuckGoPluginEnabled(enabled);
     renderDuckDuckGoPluginStatus(status);
@@ -973,19 +973,19 @@ async function handleDuckDuckGoToggle(event) {
       type: "success",
       title: enabled ? "DuckDuckGo Search enabled" : "DuckDuckGo Search disabled",
       message: enabled
-        ? "uvx duckduckgo-mcp-server is running. The assistant can use DuckDuckGo Search now."
-        : "The MCP server has stopped. DuckDuckGo Search is no longer available to the assistant."
+        ? "The assistant can search the web with DuckDuckGo now."
+        : "DuckDuckGo Search is turned off. The assistant can no longer search the web."
     });
   } catch (error) {
     toggle.checked = !enabled;
-    $("duckDuckGoInstallBadge").textContent = enabled ? "Server failed to start" : "Could not stop server";
+    $("duckDuckGoInstallBadge").textContent = enabled ? "Could not turn on" : "Could not turn off";
     $("duckDuckGoInstallBadge").classList.remove("enabled");
     $("duckDuckGoInstallBadge").classList.add("error");
-    $("duckDuckGoPluginHint").textContent = errorMessage(error, "The plugin could not be installed.");
+    $("duckDuckGoPluginHint").textContent = errorMessage(error, "The plugin could not be turned on.");
     $("duckDuckGoPluginStatus").textContent = errorMessage(error, "The plugin state could not be changed.");
     showAppNotification({
       type: "failure",
-      title: enabled ? "Plugin installation failed" : "Plugin could not be removed",
+      title: enabled ? "DuckDuckGo Search could not be turned on" : "DuckDuckGo Search could not be turned off",
       message: errorMessage(error, "DuckDuckGo Search was not changed.")
     });
   } finally {
