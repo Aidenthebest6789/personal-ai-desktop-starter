@@ -47,6 +47,14 @@ traceStartup("main script started");
 
 const { buildChatMessages } = require("./chat-policy");
 const { createChatCompletionClient } = require("./chat-completion");
+const {
+  getProvider,
+  chatEndpoint,
+  normalizeBaseUrl,
+  listProviders,
+  maskKey,
+  redactSecrets
+} = require("./providers");
 const { normalizeConversationTitle } = require("./chat-response");
 const { DuckDuckGoMcpServer } = require("./plugins/duckduckgo-mcp-server");
 const { createStorage } = require("./storage");
@@ -135,25 +143,44 @@ let requestChatCompletion = createChatCompletionClient({
   defaultModel: DEFAULT_MODEL
 });
 
+// Name shown to the user. Old saved values keep their old names ("Groq" / "OpenAI-compatible").
+function providerDisplayName(id) {
+  const provider = getProvider(id);
+  return provider.id === "custom" ? "OpenAI-compatible" : provider.label;
+}
+
+// Presets always use their own address. Only "custom" may use a saved base URL.
+// This stops a stale saved URL from sending an API key to the wrong company.
+function getProviderEndpoint(providerId, baseUrl) {
+  const provider = getProvider(providerId);
+  return chatEndpoint(provider.id, provider.id === "custom" ? baseUrl : "");
+}
+
 function buildChatClient(settings) {
-  const providers = [];
   const primaryName = settings.provider || "groq";
-  const primaryBaseUrl = settings.baseUrl || GROQ_BASE_URL;
-  providers.push({
-    name: primaryName === "groq" ? "Groq" : "OpenAI-compatible",
-    endpoint: `${primaryBaseUrl.replace(/\/$/, "")}/chat/completions`,
-    defaultModel: settings.model || DEFAULT_MODEL,
-    isFallback: false
-  });
   const fallback = settings.fallbackProvider;
-  if (fallback && fallback !== primaryName) {
-    const fallbackBaseUrl = settings.fallbackBaseUrl || GROQ_BASE_URL;
+  const providers = [];
+  try {
     providers.push({
-      name: fallback === "groq" ? "Groq" : "OpenAI-compatible",
-      endpoint: `${fallbackBaseUrl.replace(/\/$/, "")}/chat/completions`,
-      defaultModel: settings.fallbackModel || settings.model || DEFAULT_MODEL,
-      isFallback: true
+      name: providerDisplayName(primaryName),
+      endpoint: getProviderEndpoint(primaryName, settings.baseUrl),
+      defaultModel: settings.model || DEFAULT_MODEL,
+      isFallback: false
     });
+    if (fallback && fallback !== primaryName) {
+      providers.push({
+        name: providerDisplayName(fallback),
+        endpoint: getProviderEndpoint(fallback, settings.fallbackBaseUrl),
+        defaultModel: settings.fallbackModel || settings.model || DEFAULT_MODEL,
+        isFallback: true
+      });
+    }
+  } catch (error) {
+    // Bad saved URL: fail with a clear message instead of sending the key somewhere unsafe.
+    const message = `${error.message} Check the provider settings.`;
+    return async () => {
+      throw new Error(message);
+    };
   }
   return createChatCompletionClient({
     providers,
@@ -163,6 +190,29 @@ function buildChatClient(settings) {
       }
     }
   });
+}
+
+// Strips the API key out of error text before it reaches the UI or the logs.
+async function requestWithRedaction(settings, messages, options) {
+  try {
+    return await requestChatCompletion(settings, messages, options);
+  } catch (error) {
+    throw new Error(redactSecrets(error?.message, [settings.apiKey]) || "The AI request failed.");
+  }
+}
+
+// Only checks URLs the user actually changed, so an old bad value can't block unrelated saves.
+function validateChangedBaseUrls(settings, previousSettings) {
+  for (const key of ["baseUrl", "fallbackBaseUrl"]) {
+    const value = settings?.[key];
+    if (typeof value === "string" && value.trim() && value !== previousSettings[key]) {
+      normalizeBaseUrl(value);
+    }
+  }
+}
+
+function missingApiKeyMessage(settings) {
+  return `Add your ${providerDisplayName(settings.provider || "groq")} API key in Settings first.`;
 }
 
 function applyHardwareAccelerationPreference() {
@@ -584,7 +634,7 @@ function queueAiMemoryUpdate(settings, messages) {
         })
       }
     ];
-    const memory = (await requestChatCompletion(
+    const memory = (await requestWithRedaction(
       currentSettings,
       extractionMessages,
       { temperature: 0.1, maxTokens: 700 }
@@ -1016,7 +1066,12 @@ function buildSettingsResponse(s) {
         ? "OpenAI-compatible"
         : "None",
     fallbackBaseUrl: s.fallbackBaseUrl || "",
-    fallbackModel: s.fallbackModel || ""
+    fallbackModel: s.fallbackModel || "",
+    // New fields for the provider system. Older UI code simply ignores them.
+    providerId: getProvider(s.provider || "groq").id,
+    fallbackProviderId: s.fallbackProvider ? getProvider(s.fallbackProvider).id : "",
+    apiKeyHint: maskKey(s.apiKey),
+    providers: listProviders()
   };
 }
 
@@ -1066,6 +1121,8 @@ function registerSettingsIpc() {
     requireUnlockedApp();
     const previousSettings = await storage.readSettings();
     const previousAppLockRecord = await storage.getAppLockRecord();
+    // Reject unsafe provider URLs before anything is saved.
+    validateChangedBaseUrls(settings, previousSettings);
     if (settings && Object.hasOwn(settings, "aiMemory")) memorySettingsRevision++;
     const savedSettings = await storage.saveSettings({
       ...settings,
@@ -1106,13 +1163,13 @@ function getMaxTokens(responseLength) {
 }
 
 function registerChatIpc() {
-  // Send a chat message to Groq
+  // Send a chat message to the selected provider
   handleIpc("chat:send", async (_event, payload) => {
     requireUnlockedApp();
     const settings = await storage.readSettings();
 
     if (!settings.apiKey) {
-      throw new Error("Add your Groq API key in Settings first.");
+      throw new Error(missingApiKeyMessage(settings));
     }
 
     const messages = buildChatMessages(payload?.messages, settings.familyFriendlyMode, {
@@ -1135,7 +1192,7 @@ function registerChatIpc() {
       );
     }
 
-    const answer = await requestChatCompletion(settings, messages, {
+    const answer = await requestWithRedaction(settings, messages, {
       maxTokens: getMaxTokens(settings.responseLength),
       tools,
       toolExecutor: tools ? executeDuckDuckGoTool : undefined
@@ -1148,11 +1205,11 @@ function registerChatIpc() {
   handleIpc("chat:title", async (_event, prompt) => {
     requireUnlockedApp();
     const settings = await storage.readSettings();
-    if (!settings.apiKey) throw new Error("Add your Groq API key in Settings first.");
+    if (!settings.apiKey) throw new Error(missingApiKeyMessage(settings));
     if (typeof prompt !== "string" || !prompt.trim()) {
       throw new Error("A first message is required to generate a conversation title.");
     }
-    const answer = await requestChatCompletion(settings, [
+    const answer = await requestWithRedaction(settings, [
       {
         role: "system",
         content: `Create a short, neutral, family-friendly title of 2 to 6 words for this conversation. Write it in ${settings.language}. Return only the title, with no quotes or explanation.`

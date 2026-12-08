@@ -244,33 +244,40 @@
           <section id="aiConfigurationSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aiConfigurationSettingsTab" tabindex="0" hidden>
             <span class="eyebrow">CONNECTION</span>
             <h3 data-i18n="aiConfiguration">AI Configuration</h3>
-            <p class="modal-description" data-i18n="aiConfigurationDescription">Connect Groq and personalize how the AI responds. Your API key is encrypted on this PC.</p>
+            <p class="modal-description">Choose an AI provider, add its API key, and personalize how the AI responds. Your API key is encrypted on this PC.</p>
 
-            <label for="apiKey" data-i18n="groqApiKey">Groq API key</label>
-            <input id="apiKey" type="password" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password" autocapitalize="off" spellcheck="false" aria-describedby="keyStatus">
+            <label for="aiProvider" data-i18n="aiProvider">AI provider</label>
+            <select id="aiProvider">
+              <option value="groq" data-i18n="providerGroq">Groq</option>
+              <option value="openai" data-i18n="providerOpenAI">OpenAI</option>
+              <option value="openrouter" data-i18n="providerOpenRouter">OpenRouter</option>
+              <option value="together" data-i18n="providerTogether">Together</option>
+              <option value="mistral" data-i18n="providerMistral">Mistral</option>
+              <option value="deepseek" data-i18n="providerDeepSeek">DeepSeek</option>
+              <option value="custom" data-i18n="providerCustom">Custom</option>
+              <option value="openai-compatible" data-i18n="providerOpenAiCompatible">OpenAI-compatible</option>
+            </select>
+            <div class="field-help" data-i18n="aiProviderDescription">The primary provider used to generate responses.</div>
+
+            <label for="aiBaseUrl" data-i18n="aiBaseUrl">Provider base URL</label>
+            <input id="aiBaseUrl" type="url" inputmode="url" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.groq.com/openai/v1" aria-describedby="aiBaseUrlNote aiBaseUrlSafety">
+            <div id="aiBaseUrlNote" class="field-help" data-i18n="aiBaseUrlDescription">The base URL of the AI provider's chat completions endpoint.</div>
+            <div id="aiBaseUrlSafety" class="field-help">Only https:// addresses are accepted. Local and private network addresses are blocked. Only Custom and OpenAI-compatible providers use this address; the other providers always use their own.</div>
+
+            <label for="apiKey">API key</label>
+            <input id="apiKey" type="password" maxlength="512" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password" autocapitalize="off" spellcheck="false" aria-describedby="keyStatus">
             <div id="keyStatus" class="field-help" role="status" aria-live="polite">No API key saved yet.</div>
 
-            <label for="modelInput" data-i18n="groqModel">Groq model</label>
+            <label for="modelInput">Model</label>
             <select id="modelInput" aria-describedby="previewModelsNote">
-              <option value="openai/gpt-oss-120b">GPT OSS 120B (Best) </option>
+              <option value="openai/gpt-oss-120b">GPT OSS 120B (Best)</option>
               <option value="openai/gpt-oss-20b">GPT OSS 20B (Balanced)</option>
               <option value="llama-3.3-70b-versatile">Llama 3.3 70B (Premium)</option>
               <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (Fast But Weak)</option>
               <option value="qwen/qwen3.8-27b">Qwen 3.8 27B (Recommended)</option>
               <option value="minimaxai/minimax-m2.7">MiniMax M2.7 (Creative)</option>
             </select>
-            <div id="previewModelsNote" class="field-help" data-i18n="previewModels">Preview models may require access through your Groq account.</div>
-
-            <label for="aiProvider" data-i18n="aiProvider">AI provider</label>
-            <select id="aiProvider">
-              <option value="groq" data-i18n="providerGroq">Groq</option>
-              <option value="openai-compatible" data-i18n="providerOpenAiCompatible">OpenAI-compatible</option>
-            </select>
-            <div class="field-help" data-i18n="aiProviderDescription">The primary provider used to generate responses.</div>
-
-            <label for="aiBaseUrl" data-i18n="aiBaseUrl">Provider base URL</label>
-            <input id="aiBaseUrl" type="url" placeholder="https://api.groq.com/openai/v1" aria-describedby="aiBaseUrlNote">
-            <div id="aiBaseUrlNote" class="field-help" data-i18n="aiBaseUrlDescription">The base URL of the AI provider's chat completions endpoint.</div>
+            <div id="previewModelsNote" class="field-help">Preview models may require access through your provider account.</div>
 
             <div class="preference-card" style="margin-top:18px">
               <div>
@@ -283,13 +290,14 @@
                 <option value="openai-compatible" data-i18n="providerOpenAiCompatible">OpenAI-compatible</option>
               </select>
             </div>
+            <div class="field-help">Note: the fallback provider currently receives the same API key as the primary provider. Only choose a fallback that accepts that key.</div>
 
             <label for="fallbackBaseUrl" data-i18n="fallbackBaseUrl">Fallback base URL</label>
-            <input id="fallbackBaseUrl" type="url" placeholder="https://api.groq.com/openai/v1" aria-describedby="fallbackBaseUrlNote">
+            <input id="fallbackBaseUrl" type="url" inputmode="url" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.groq.com/openai/v1" aria-describedby="fallbackBaseUrlNote">
             <div id="fallbackBaseUrlNote" class="field-help" data-i18n="fallbackBaseUrlDescription">The base URL of the fallback provider's chat completions endpoint.</div>
 
             <label for="fallbackModel" data-i18n="fallbackModel">Fallback model</label>
-            <input id="fallbackModel" type="text" placeholder="e.g. openai/gpt-oss-120b" aria-describedby="fallbackModelNote">
+            <input id="fallbackModel" type="text" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. openai/gpt-oss-120b" aria-describedby="fallbackModelNote">
             <div id="fallbackModelNote" class="field-help" data-i18n="fallbackModelDescription">The model used by the fallback provider.</div>
 
             <div class="preference-card">
@@ -322,7 +330,7 @@
             <div class="preference-card">
               <div>
                 <label for="aiMemoryEnabled" data-i18n="enableMemory">Enable AI memory</label>
-                <p data-i18n="enableMemoryDescription">Allow the AI to remember useful, non-sensitive information between conversations. Memory is stored encrypted on this PC and shared with Groq only when enabled.</p>
+                <p>Allow the AI to remember useful, non-sensitive information between conversations. Memory is stored encrypted on this PC and shared with your selected AI provider only when enabled.</p>
               </div>
               <input id="aiMemoryEnabled" type="checkbox" role="switch">
             </div>
@@ -511,7 +519,7 @@
 
             <div class="about-copy">
               <strong>Personal AI for your PC</strong>
-              <p>Settings and chat history are stored on this PC. Chat requests and your API key are sent to Groq to provide AI responses. Updates are delivered from GitHub Releases.</p>
+              <p>Settings and chat history are stored on this PC. Chat requests and your API key are sent to the AI provider you select to provide AI responses. Updates are delivered from GitHub Releases.</p>
             </div>
           </section>
         </div>

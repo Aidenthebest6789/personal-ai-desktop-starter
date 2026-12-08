@@ -6,7 +6,7 @@
    3. Validation helpers
    4. File helpers (atomic, serialized writes)
    5. Storage factory
-        - Secrets (safeStorage)
+        - Secrets (safeStorage, one API key per provider)
         - Plugin settings
         - App settings
         - App lock
@@ -23,6 +23,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { PROVIDERS, getProvider, normalizeBaseUrl, cleanApiKey } = require("./providers");
 
 /* ------------------------------------------------------------------------
    2. Constants
@@ -48,6 +49,16 @@ const PIN_PATTERN = /^\d{4,6}$/;
 const PIN_SALT_BYTES = 16;
 const PIN_HASH_BYTES = 32;
 const PIN_ITERATIONS = 310000;
+
+// Provider ids come from providers.js. "openai-compatible" is the older id for "custom" and is
+// still accepted so existing settings and the current settings page keep working.
+const PROVIDER_IDS = [...PROVIDERS.map(provider => provider.id), "openai-compatible"];
+
+// API keys are stored one per provider, under these names.
+const KEY_SLOTS = new Set(PROVIDERS.map(provider => provider.id));
+
+// Local-server providers were removed. Saved settings that used them become "custom".
+const LEGACY_PROVIDER_IDS = { ollama: "custom", lmstudio: "custom" };
 
 const BOOLEAN_PREFERENCE_LABELS = {
   autoRelaunchAfterUpdate: "update relaunch",
@@ -95,8 +106,8 @@ const ENUM_PREFERENCES = {
   responsePersonality: { allowed: RESPONSE_PERSONALITIES, fallback: "friendly" },
   historyRetention: { allowed: HISTORY_RETENTION_PERIODS, fallback: "off" },
   accentColor: { allowed: ACCENT_COLORS, fallback: "rose" },
-  provider: { allowed: new Set(["groq", "openai-compatible"]), fallback: "groq" },
-  fallbackProvider: { allowed: new Set(["", "groq", "openai-compatible"]), fallback: "" }
+  provider: { allowed: new Set(PROVIDER_IDS), fallback: "groq" },
+  fallbackProvider: { allowed: new Set(["", ...PROVIDER_IDS]), fallback: "" }
 };
 
 // Error messages shown when an incoming (to-be-saved) enum value is invalid.
@@ -106,17 +117,22 @@ const ENUM_SAVE_ERRORS = {
   responsePersonality: "The selected response personality is not supported.",
   historyRetention: "Chat history retention must be off, 7, 30, 90, or 365 days.",
   accentColor: "The selected accent color is not supported.",
-  provider: "The AI provider must be Groq or OpenAI-compatible.",
-  fallbackProvider: "The fallback provider must be none, Groq, or OpenAI-compatible."
+  provider: "The selected AI provider is not supported.",
+  fallbackProvider: "The selected fallback provider is not supported."
 };
 
-// The settings page shows providers as display text; storage keeps them as ids.
+// The settings page may show providers as display text; storage keeps them as ids.
 const PROVIDER_ALIASES = {
-  "groq": "groq",
   "openai-compatible": "openai-compatible",
   "openai compatible": "openai-compatible",
-  "none": ""
+  "lm studio": "custom",
+  "none": "",
+  ...LEGACY_PROVIDER_IDS
 };
+for (const provider of PROVIDERS) {
+  PROVIDER_ALIASES[provider.id] = provider.id;
+  PROVIDER_ALIASES[provider.label.toLowerCase()] = provider.id;
+}
 
 /* ------------------------------------------------------------------------
    3. Validation helpers
@@ -143,6 +159,24 @@ function normalizeIncomingSettings(settings) {
     if (normalized[key] !== undefined) normalized[key] = normalizeProviderValue(normalized[key]);
   }
   return normalized;
+}
+
+// Returns a copy of saved settings with removed provider ids (ollama, lmstudio) replaced,
+// so old settings files still load instead of failing validation.
+function migrateLegacyProviders(raw) {
+  const migrated = { ...raw };
+  for (const key of ["provider", "fallbackProvider"]) {
+    const value = migrated[key];
+    if (typeof value === "string" && Object.hasOwn(LEGACY_PROVIDER_IDS, value)) {
+      migrated[key] = LEGACY_PROVIDER_IDS[value];
+    }
+  }
+  return migrated;
+}
+
+// Which key slot a provider uses. "openai-compatible" and "custom" share one slot.
+function providerKeySlot(providerId) {
+  return getProvider(providerId || "groq").id;
 }
 
 function readBooleanPreference(settings, key, fallback = true) {
@@ -191,17 +225,21 @@ function hashPin(pin, salt) {
   });
 }
 
-function isValidMessage(message) {
-  return Boolean(message) && MESSAGE_ROLES.has(message.role) && typeof message.content === "string";
+// A changed provider URL must be a public https address. A value that is already saved is left
+// alone so an old setting can never block unrelated settings from being saved.
+function checkBaseUrlChange(incoming, savedValue, label) {
+  if (incoming === undefined || incoming === "") return;
+  const trimmed = typeof incoming === "string" ? incoming.trim() : "";
+  if (!trimmed || trimmed === (typeof savedValue === "string" ? savedValue.trim() : "")) return;
+  try {
+    normalizeBaseUrl(trimmed);
+  } catch (error) {
+    throw new Error(`${label} is not valid: ${error.message}`, { cause: error });
+  }
 }
 
-function isValidUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:";
-  } catch {
-    return false;
-  }
+function isValidMessage(message) {
+  return Boolean(message) && MESSAGE_ROLES.has(message.role) && typeof message.content === "string";
 }
 
 function isValidConversation(item) {
@@ -348,6 +386,38 @@ function createStorage({
     saveFailure: "AI memory could not be encrypted"
   };
 
+  // Returns { providerId: encryptedKey } from saved settings. A key saved by an older version
+  // (a single "encryptedKey") is assigned to the provider that was selected at the time,
+  // so nobody loses their key and it is never reused for a different provider.
+  function readEncryptedKeys(raw) {
+    const keys = {};
+    if (raw.encryptedKeys !== undefined) {
+      if (!isPlainObject(raw.encryptedKeys)) {
+        throw new Error("The saved API keys have an invalid format.");
+      }
+      for (const [slot, value] of Object.entries(raw.encryptedKeys)) {
+        if (typeof value !== "string") throw new Error("The saved API keys have an invalid format.");
+        if (value && KEY_SLOTS.has(slot)) keys[slot] = value;
+      }
+    }
+    if (raw.encryptedKey !== undefined && raw.encryptedKey !== "") {
+      if (typeof raw.encryptedKey !== "string") {
+        throw new Error("The saved API key has an invalid format.");
+      }
+      const owner = providerKeySlot(raw.provider);
+      if (!keys[owner]) keys[owner] = raw.encryptedKey;
+    }
+    return keys;
+  }
+
+  function decryptApiKey(encryptedKeys, slot) {
+    if (!slot || !encryptedKeys[slot]) return "";
+    return decryptSecret(encryptedKeys[slot], {
+      unavailable: API_KEY_MESSAGES.readUnavailable,
+      failure: API_KEY_MESSAGES.readFailure
+    });
+  }
+
   async function readSettingsObject() {
     const raw = await readJsonAfterPendingWrite(settingsFile(), {});
     assertPlainObject(raw, "Saved settings have an invalid format.");
@@ -405,7 +475,7 @@ function createStorage({
   // ---- App settings -------------------------------------------------------
 
   async function readSettings() {
-    const raw = await readSettingsObject();
+    const raw = migrateLegacyProviders(await readSettingsObject());
     const booleanDefaults = getBooleanDefaults(getShortcutDefaults());
 
     const booleans = {};
@@ -429,16 +499,14 @@ function createStorage({
       throw new Error("App lock is enabled but no valid PIN is saved.");
     }
 
-    let apiKey = "";
-    if (raw.encryptedKey) {
-      if (typeof raw.encryptedKey !== "string") {
-        throw new Error("The saved API key has an invalid format.");
-      }
-      apiKey = decryptSecret(raw.encryptedKey, {
-        unavailable: API_KEY_MESSAGES.readUnavailable,
-        failure: API_KEY_MESSAGES.readFailure
-      });
-    }
+    // One key per provider. Only the keys the chat actually needs are decrypted.
+    const encryptedKeys = readEncryptedKeys(raw);
+    const primarySlot = providerKeySlot(enums.provider);
+    const fallbackSlot = enums.fallbackProvider ? providerKeySlot(enums.fallbackProvider) : "";
+    const apiKey = decryptApiKey(encryptedKeys, primarySlot);
+    const fallbackApiKey = fallbackSlot && fallbackSlot !== primarySlot
+      ? decryptApiKey(encryptedKeys, fallbackSlot)
+      : apiKey;
 
     let aiMemory = "";
     if (raw.encryptedMemory !== undefined) {
@@ -455,6 +523,8 @@ function createStorage({
 
     return {
       apiKey,
+      fallbackApiKey,
+      apiKeyProviders: Object.keys(encryptedKeys),
       model: typeof raw.model === "string" && raw.model.trim() ? raw.model : DEFAULT_MODEL,
       baseUrl: typeof raw.baseUrl === "string" && raw.baseUrl.trim() ? raw.baseUrl.trim() : BASE_URL,
       ...booleans,
@@ -470,8 +540,16 @@ function createStorage({
 
   function validateIncomingSettings(settings) {
     assertPlainObject(settings, "Settings must be provided as an object.");
-    if (settings.apiKey !== undefined && typeof settings.apiKey !== "string") {
-      throw new Error("The API key must be text.");
+    for (const key of ["apiKey", "fallbackApiKey"]) {
+      if (settings[key] !== undefined && typeof settings[key] !== "string") {
+        throw new Error("The API key must be text.");
+      }
+      cleanApiKey(settings[key] || ""); // rejects spaces, control characters and oversized values
+    }
+    for (const key of ["clearApiKey", "clearFallbackApiKey"]) {
+      if (settings[key] !== undefined && typeof settings[key] !== "boolean") {
+        throw new Error("Clearing an API key must be a boolean.");
+      }
     }
     if (settings.aiMemory !== undefined && typeof settings.aiMemory !== "string") {
       throw new Error("AI memory must be text.");
@@ -503,12 +581,13 @@ function createStorage({
     if (settings.theme !== undefined && !THEME_MODES.has(settings.theme)) {
       throw new Error("The color theme setting must be dark, light, or system.");
     }
-    if (settings.baseUrl !== undefined && settings.baseUrl !== "" && !isValidUrl(settings.baseUrl)) {
-      throw new Error("The AI provider base URL must be a valid https URL.");
+    if (settings.baseUrl !== undefined && typeof settings.baseUrl !== "string") {
+      throw new Error("The AI provider base URL must be text.");
     }
-    if (settings.fallbackBaseUrl !== undefined && settings.fallbackBaseUrl !== "" && !isValidUrl(settings.fallbackBaseUrl)) {
-      throw new Error("The fallback base URL must be a valid https URL.");
+    if (settings.fallbackBaseUrl !== undefined && typeof settings.fallbackBaseUrl !== "string") {
+      throw new Error("The fallback base URL must be text.");
     }
+    // The URL contents are checked in saveSettings, against the value that is already saved.
   }
 
   function validateCurrentSettings(current) {
@@ -538,8 +617,13 @@ function createStorage({
     const file = settingsFile();
 
     return serializeFile(file, async () => {
-      const current = await readJson(file, {});
+      const savedRaw = await readJson(file, {});
+      assertPlainObject(savedRaw, "Saved settings have an invalid format and were not changed.");
+      const current = migrateLegacyProviders(savedRaw);
       const currentHasAppLockPin = validateCurrentSettings(current);
+
+      checkBaseUrlChange(settings.baseUrl, current.baseUrl, "The AI provider base URL");
+      checkBaseUrlChange(settings.fallbackBaseUrl, current.fallbackBaseUrl, "The fallback base URL");
 
       const booleanDefaults = getBooleanDefaults(getShortcutDefaults());
       const next = {
@@ -562,16 +646,26 @@ function createStorage({
       next.customPersonality = settings.customPersonality?.trim() ?? current.customPersonality ?? "";
       next.theme = settings.theme ?? current.theme ?? "dark";
 
-      // API key
-      const apiKey = (settings.apiKey || "").trim();
-      if (apiKey) {
-        next.encryptedKey = encryptSecret(apiKey, {
-          unavailable: API_KEY_MESSAGES.saveUnavailable,
-          failure: API_KEY_MESSAGES.saveFailure
-        });
-      } else if (current.encryptedKey) {
-        next.encryptedKey = current.encryptedKey;
+      // API keys: one per provider, so switching providers never reuses another provider's key.
+      // A key saved by an older version is moved onto the provider it belonged to.
+      const keys = readEncryptedKeys(current);
+      const primarySlot = providerKeySlot(next.provider);
+      const fallbackSlot = next.fallbackProvider ? providerKeySlot(next.fallbackProvider) : "";
+      const applyKey = (slot, plainKey, clear) => {
+        if (clear) delete keys[slot];
+        const cleaned = cleanApiKey(plainKey || "");
+        if (cleaned) {
+          keys[slot] = encryptSecret(cleaned, {
+            unavailable: API_KEY_MESSAGES.saveUnavailable,
+            failure: API_KEY_MESSAGES.saveFailure
+          });
+        }
+      };
+      applyKey(primarySlot, settings.apiKey, settings.clearApiKey === true);
+      if (fallbackSlot && fallbackSlot !== primarySlot) {
+        applyKey(fallbackSlot, settings.fallbackApiKey, settings.clearFallbackApiKey === true);
       }
+      if (Object.keys(keys).length) next.encryptedKeys = keys;
 
       // App lock PIN
       const appLockPin = settings.appLockPin || "";
@@ -609,7 +703,9 @@ function createStorage({
 
       const summary = {
         model: next.model,
-        hasApiKey: Boolean(next.encryptedKey),
+        hasApiKey: Boolean(keys[primarySlot]),
+        fallbackHasApiKey: Boolean(fallbackSlot && keys[fallbackSlot]),
+        apiKeyProviders: Object.keys(keys),
         hasAppLockPin: Boolean(next.appLockHash),
         customPersonality: next.customPersonality,
         aiMemory: aiMemory || "",
