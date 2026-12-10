@@ -51,14 +51,16 @@ const PIN_HASH_BYTES = 32;
 const PIN_ITERATIONS = 310000;
 
 // Provider ids come from providers.js. "openai-compatible" is the older id for "custom" and is
-// still accepted so existing settings and the current settings page keep working.
-const PROVIDER_IDS = [...PROVIDERS.map(provider => provider.id), "openai-compatible"];
+// still accepted so existing settings and the current settings page keep working. "custom" is
+// also accepted for backward compatibility (saved before the Custom provider was removed).
+const PROVIDER_IDS = [...PROVIDERS.map(provider => provider.id), "openai-compatible", "custom"];
 
 // API keys are stored one per provider, under these names.
-const KEY_SLOTS = new Set(PROVIDERS.map(provider => provider.id));
+const KEY_SLOTS = new Set([...PROVIDERS.map(provider => provider.id), "custom"]);
 
-// Local-server providers were removed. Saved settings that used them become "custom".
-const LEGACY_PROVIDER_IDS = { ollama: "custom", lmstudio: "custom" };
+// Local-server providers were removed. Saved settings that used them become "custom",
+// and "custom" itself is now mapped to "groq" since the Custom provider was removed.
+const LEGACY_PROVIDER_IDS = { ollama: "groq", lmstudio: "groq", custom: "groq", "openai-compatible": "openai" };
 
 const BOOLEAN_PREFERENCE_LABELS = {
   autoRelaunchAfterUpdate: "update relaunch",
@@ -123,9 +125,10 @@ const ENUM_SAVE_ERRORS = {
 
 // The settings page may show providers as display text; storage keeps them as ids.
 const PROVIDER_ALIASES = {
-  "openai-compatible": "openai-compatible",
-  "openai compatible": "openai-compatible",
-  "lm studio": "custom",
+  "openai-compatible": "openai",
+  "openai compatible": "openai",
+  "custom": "groq",
+  "lm studio": "groq",
   "none": "",
   ...LEGACY_PROVIDER_IDS
 };
