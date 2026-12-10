@@ -20,7 +20,7 @@
    1. Constants & configuration
    ------------------------------------------------------------------------ */
 
-const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const DEFAULT_MODEL = "llama-3.1-8b-instant";
 const NEW_CHAT_TITLE = "New chat";
 const EMPTY_RESPONSE_TITLE = "The model returned an empty response.";
 
@@ -76,6 +76,7 @@ const SETTINGS_TABS = [
   ["aiConfigurationSettingsTab", "aiConfigurationSettingsPanel"],
   ["appearanceSettingsTab", "appearanceSettingsPanel"],
   ["privacySettingsTab", "privacySettingsPanel"],
+  ["updateLogSettingsTab", "updateLogSettingsPanel"],
   ["aboutSettingsTab", "aboutSettingsPanel"]
 ];
 
@@ -1052,15 +1053,73 @@ function updateAppLockPinVisibility() {
 
 function selectModel(model) {
   const select = $("modelInput");
-  select.querySelector("[data-legacy-model]")?.remove();
+  select.querySelector("[data-current-model]")?.remove();
   if (![...select.options].some(option => option.value === model)) {
     const option = document.createElement("option");
     option.value = model;
-    option.textContent = `Saved model: ${model}`;
-    option.dataset.legacyModel = "true";
+    option.textContent = `Current: ${model}`;
+    option.dataset.currentModel = "true";
     select.append(option);
   }
   select.value = model;
+}
+
+function populateModelSelect(select, models, paidModels, selected) {
+  select.replaceChildren();
+  const paidSet = new Set(paidModels || []);
+  for (const model of models) {
+    const option = document.createElement("option");
+    option.value = model;
+    option.textContent = paidSet.has(model) ? `${model} (paid)` : model;
+    option.dataset.paid = paidSet.has(model);
+    select.append(option);
+  }
+  if (selected && [...select.options].some(option => option.value === selected)) {
+    select.value = selected;
+  } else if (select.options.length > 0) {
+    select.value = select.options[0].value;
+  }
+}
+
+// Returns the provider's default base URL.
+async function fetchProviderInfo(providerId) {
+  try {
+    const result = await window.personalAI.getProviderModels(providerId);
+    return { models: result.models || [], paidModels: result.paidModels || [], baseUrl: result.baseUrl || "" };
+  } catch {
+    return { models: [], paidModels: [], baseUrl: "" };
+  }
+}
+
+async function populateModelDropdown(selectElement, providerId, selectedModel) {
+  const { models, paidModels, baseUrl } = await fetchProviderInfo(providerId);
+  populateModelSelect(selectElement, models, paidModels, selectedModel);
+  return baseUrl;
+}
+
+async function updateProviderDependentFields(providerId) {
+  const baseUrl = await populateModelDropdown($("modelInput"), providerId, $("modelInput").value);
+  $("aiBaseUrl").value = baseUrl;
+
+  // Auto-set fallback: if none or same as primary, clear it.
+  const fallbackSelect = $("fallbackProvider");
+  if (!fallbackSelect.value || fallbackSelect.value === providerId) {
+    fallbackSelect.value = "";
+  }
+  await updateFallbackDependentFields();
+}
+
+async function updateFallbackDependentFields() {
+  const fallbackId = $("fallbackProvider").value;
+  const fallbackBaseUrl = $("fallbackBaseUrl");
+  const fallbackModelSelect = $("fallbackModel");
+
+  fallbackBaseUrl.value = "";
+  populateModelSelect(fallbackModelSelect, [], "");
+
+  if (!fallbackId) return;
+  const baseUrl = await populateModelDropdown(fallbackModelSelect, fallbackId, $("fallbackModel").value);
+  fallbackBaseUrl.value = baseUrl;
 }
 
 function collectSettingsPayload() {
@@ -1097,7 +1156,15 @@ async function refreshSettings() {
     ? "An encrypted API key is saved on this PC. Leave blank to keep it."
     : "No API key saved yet.";
 
+  await populateModelDropdown($("modelInput"), settings.provider, settings.model);
   selectModel(settings.model);
+
+  if (settings.fallbackProvider) {
+    await populateModelDropdown($("fallbackModel"), settings.fallbackProvider, settings.fallbackModel);
+  } else {
+    $("fallbackModel").replaceChildren();
+  }
+
   SETTINGS_FIELDS.forEach(field => writeField(field, settings[field.key]));
 
   // The settings page can show some values differently than they are saved
@@ -1145,6 +1212,7 @@ function switchSettingsTab(tab) {
     $(panelId).hidden = !active;
   });
   if (tab === "privacySettingsTab") refreshStoredDataInfo();
+  if (tab === "updateLogSettingsTab") renderUpdateLog();
 }
 
 function handleSettingsTabKeydown(event, index, tabs) {
@@ -1159,6 +1227,63 @@ function handleSettingsTabKeydown(event, index, tabs) {
   const next = tabs[nextIndex];
   next.focus();
   switchSettingsTab(next.id);
+}
+
+function renderUpdateLog() {
+  const list = $("updateLogList");
+  if (!list) return;
+  list.replaceChildren();
+
+  for (const entry of UPDATE_LOG) {
+    const card = document.createElement("div");
+    card.className = "update-log-card";
+
+    const header = document.createElement("div");
+    header.className = "update-log-header";
+    header.setAttribute("aria-expanded", "false");
+
+    const version = document.createElement("div");
+    version.className = "update-log-version";
+    version.textContent = `Version ${entry.version}`;
+
+    const date = document.createElement("div");
+    date.className = "update-log-date";
+    date.textContent = entry.date || "";
+
+    const tag = document.createElement("span");
+    tag.className = "update-log-tag";
+    if (entry.tag === "new") {
+      tag.textContent = "Most Recent";
+    } else {
+      tag.hidden = true;
+    }
+
+    const title = document.createElement("div");
+    title.className = "update-log-title";
+    title.textContent = entry.title || "";
+
+    header.append(version, date, tag, title);
+
+    const body = document.createElement("div");
+    body.className = "update-log-body hidden";
+    const ul = document.createElement("ul");
+    ul.className = "update-log-changes";
+    for (const change of entry.changes || []) {
+      const li = document.createElement("li");
+      li.textContent = change;
+      ul.append(li);
+    }
+    body.append(ul);
+
+    header.addEventListener("click", () => {
+      const expanded = header.getAttribute("aria-expanded") === "true";
+      header.setAttribute("aria-expanded", String(!expanded));
+      body.classList.toggle("hidden", expanded);
+    });
+
+    card.append(header, body);
+    list.append(card);
+  }
 }
 
 // ---- Stored data ----------------------------------------------------------
@@ -1623,6 +1748,17 @@ function wireSettingsEvents() {
   $("modelInput").addEventListener("change", updateSaveBar);
   $("apiKey").addEventListener("input", updateSaveBar);
   $("appLockPin").addEventListener("input", updateSaveBar);
+
+  // Provider-driven fields: changing the provider updates the base URL, models,
+  // and auto-sets the fallback provider.
+  $("aiProvider").addEventListener("change", async () => {
+    await updateProviderDependentFields($("aiProvider").value);
+    updateSaveBar();
+  });
+  $("fallbackProvider").addEventListener("change", async () => {
+    await updateFallbackDependentFields();
+    updateSaveBar();
+  });
 
   // Actions
   $("clearAiMemory").addEventListener("click", () => {

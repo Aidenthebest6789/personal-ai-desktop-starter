@@ -29,7 +29,7 @@ const { PROVIDERS, getProvider, normalizeBaseUrl, cleanApiKey } = require("./pro
    2. Constants
    ------------------------------------------------------------------------ */
 
-const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const DEFAULT_MODEL = "llama-3.1-8b-instant";
 const BASE_URL = "https://api.groq.com/openai/v1";
 
 const THEME_MODES = new Set(["dark", "light", "system"]);
@@ -386,33 +386,21 @@ function createStorage({
     saveFailure: "AI memory could not be encrypted"
   };
 
-  // Returns { providerId: encryptedKey } from saved settings. A key saved by an older version
-  // (a single "encryptedKey") is assigned to the provider that was selected at the time,
-  // so nobody loses their key and it is never reused for a different provider.
-  function readEncryptedKeys(raw) {
-    const keys = {};
-    if (raw.encryptedKeys !== undefined) {
-      if (!isPlainObject(raw.encryptedKeys)) {
-        throw new Error("The saved API keys have an invalid format.");
-      }
-      for (const [slot, value] of Object.entries(raw.encryptedKeys)) {
-        if (typeof value !== "string") throw new Error("The saved API keys have an invalid format.");
-        if (value && KEY_SLOTS.has(slot)) keys[slot] = value;
-      }
-    }
-    if (raw.encryptedKey !== undefined && raw.encryptedKey !== "") {
+  // Returns the saved encrypted API key. A key saved by an older version (a single "encryptedKey")
+  // belongs to the provider that was selected at the time, so nobody loses their key.
+  function readEncryptedKey(raw) {
+    if (raw.encryptedKey !== undefined) {
       if (typeof raw.encryptedKey !== "string") {
         throw new Error("The saved API key has an invalid format.");
       }
-      const owner = providerKeySlot(raw.provider);
-      if (!keys[owner]) keys[owner] = raw.encryptedKey;
+      return raw.encryptedKey || "";
     }
-    return keys;
+    return "";
   }
 
-  function decryptApiKey(encryptedKeys, slot) {
-    if (!slot || !encryptedKeys[slot]) return "";
-    return decryptSecret(encryptedKeys[slot], {
+  function decryptApiKey(encryptedKey) {
+    if (!encryptedKey) return "";
+    return decryptSecret(encryptedKey, {
       unavailable: API_KEY_MESSAGES.readUnavailable,
       failure: API_KEY_MESSAGES.readFailure
     });
@@ -499,14 +487,8 @@ function createStorage({
       throw new Error("App lock is enabled but no valid PIN is saved.");
     }
 
-    // One key per provider. Only the keys the chat actually needs are decrypted.
-    const encryptedKeys = readEncryptedKeys(raw);
-    const primarySlot = providerKeySlot(enums.provider);
-    const fallbackSlot = enums.fallbackProvider ? providerKeySlot(enums.fallbackProvider) : "";
-    const apiKey = decryptApiKey(encryptedKeys, primarySlot);
-    const fallbackApiKey = fallbackSlot && fallbackSlot !== primarySlot
-      ? decryptApiKey(encryptedKeys, fallbackSlot)
-      : apiKey;
+    // Only the key the chat actually needs is decrypted.
+    const apiKey = decryptApiKey(readEncryptedKey(raw));
 
     let aiMemory = "";
     if (raw.encryptedMemory !== undefined) {
@@ -523,8 +505,6 @@ function createStorage({
 
     return {
       apiKey,
-      fallbackApiKey,
-      apiKeyProviders: Object.keys(encryptedKeys),
       model: typeof raw.model === "string" && raw.model.trim() ? raw.model : DEFAULT_MODEL,
       baseUrl: typeof raw.baseUrl === "string" && raw.baseUrl.trim() ? raw.baseUrl.trim() : BASE_URL,
       ...booleans,
@@ -540,16 +520,12 @@ function createStorage({
 
   function validateIncomingSettings(settings) {
     assertPlainObject(settings, "Settings must be provided as an object.");
-    for (const key of ["apiKey", "fallbackApiKey"]) {
-      if (settings[key] !== undefined && typeof settings[key] !== "string") {
-        throw new Error("The API key must be text.");
-      }
-      cleanApiKey(settings[key] || ""); // rejects spaces, control characters and oversized values
+    if (settings.apiKey !== undefined && typeof settings.apiKey !== "string") {
+      throw new Error("The API key must be text.");
     }
-    for (const key of ["clearApiKey", "clearFallbackApiKey"]) {
-      if (settings[key] !== undefined && typeof settings[key] !== "boolean") {
-        throw new Error("Clearing an API key must be a boolean.");
-      }
+    cleanApiKey(settings.apiKey || ""); // rejects spaces, control characters and oversized values
+    if (settings.clearApiKey !== undefined && typeof settings.clearApiKey !== "boolean") {
+      throw new Error("Clearing an API key must be a boolean.");
     }
     if (settings.aiMemory !== undefined && typeof settings.aiMemory !== "string") {
       throw new Error("AI memory must be text.");
@@ -646,26 +622,21 @@ function createStorage({
       next.customPersonality = settings.customPersonality?.trim() ?? current.customPersonality ?? "";
       next.theme = settings.theme ?? current.theme ?? "dark";
 
-      // API keys: one per provider, so switching providers never reuses another provider's key.
-      // A key saved by an older version is moved onto the provider it belonged to.
-      const keys = readEncryptedKeys(current);
-      const primarySlot = providerKeySlot(next.provider);
-      const fallbackSlot = next.fallbackProvider ? providerKeySlot(next.fallbackProvider) : "";
-      const applyKey = (slot, plainKey, clear) => {
-        if (clear) delete keys[slot];
-        const cleaned = cleanApiKey(plainKey || "");
+      // API key: stored as a single encrypted value. A key saved by an older version stays with
+      // the provider that was selected at the time, so switching providers never loses it.
+      let encryptedKey = current.encryptedKey || "";
+      if (settings.clearApiKey === true) {
+        encryptedKey = "";
+      } else {
+        const cleaned = cleanApiKey(settings.apiKey || "");
         if (cleaned) {
-          keys[slot] = encryptSecret(cleaned, {
+          encryptedKey = encryptSecret(cleaned, {
             unavailable: API_KEY_MESSAGES.saveUnavailable,
             failure: API_KEY_MESSAGES.saveFailure
           });
         }
-      };
-      applyKey(primarySlot, settings.apiKey, settings.clearApiKey === true);
-      if (fallbackSlot && fallbackSlot !== primarySlot) {
-        applyKey(fallbackSlot, settings.fallbackApiKey, settings.clearFallbackApiKey === true);
       }
-      if (Object.keys(keys).length) next.encryptedKeys = keys;
+      if (encryptedKey) next.encryptedKey = encryptedKey;
 
       // App lock PIN
       const appLockPin = settings.appLockPin || "";
@@ -703,9 +674,7 @@ function createStorage({
 
       const summary = {
         model: next.model,
-        hasApiKey: Boolean(keys[primarySlot]),
-        fallbackHasApiKey: Boolean(fallbackSlot && keys[fallbackSlot]),
-        apiKeyProviders: Object.keys(keys),
+        hasApiKey: Boolean(encryptedKey),
         hasAppLockPin: Boolean(next.appLockHash),
         customPersonality: next.customPersonality,
         aiMemory: aiMemory || "",

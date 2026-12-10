@@ -220,3 +220,33 @@
 :root[data-theme="light"] .plugin-status-badge.enabled{border-color:#a6d7bd;color:#26794d}
 :root[data-theme="light"] .plugin-status-badge.error{border-color:#e3b4be;color:#b43c54}
 @media(max-width:640px){.plugins-view{padding:24px 18px}.plugin-card{padding:17px}.plugin-title-row{align-items:flex-start;flex-direction:column;gap:6px}}
+
+/* ==========================================================================
+   Update Log
+   -------------------------------------------------------------------------- */
+
+.update-log-list{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+
+.update-log-card{border:1px solid var(--line);border-radius:10px;background:#151923;overflow:hidden}
+
+.update-log-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;cursor:pointer}
+
+.update-log-version{font-size:12px;font-weight:700;color:#ff91aa}
+
+.update-log-date{font-size:10px;color:var(--muted);margin-left:8px}
+
+.update-log-tag{font-size:9px;font-weight:800;letter-spacing:.5px;color:#fff;background:var(--accent);padding:2px 8px;border-radius:99px;text-transform:uppercase}
+
+.update-log-title{font-size:13px;color:#e7e9ef;margin-left:auto}
+
+.update-log-body{padding:0 16px 16px;border-top:1px solid var(--line)}
+
+.update-log-changes{margin:8px 0 0;padding-left:18px;color:var(--muted);font-size:11px;line-height:1.7}
+
+.update-log-changes li{margin:4px 0}
+
+:root[data-theme="light"] .update-log-card{border-color:#dce1ea;background:#f8f9fc}
+:root[data-theme="light"] .update-log-version{color:#bb2852}
+:root[data-theme="light"] .update-log-date{color:#737d8e}
+:root[data-theme="light"] .update-log-title{color:#273041}
+:root[data-theme="light"] .update-log-changes{color:#687386}

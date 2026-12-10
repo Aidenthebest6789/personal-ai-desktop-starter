@@ -37,7 +37,10 @@ const CHANNELS = Object.freeze({
   chat: {
     send: "chat:send",
     title: "chat:title",
-    providerFallback: "chat:provider-fallback"
+    providerFallback: "chat:providerFallback"
+  },
+  providers: {
+    models: "providers:models"
   },
   history: {
     load: "history:load",
@@ -107,6 +110,9 @@ const personalAI = {
   sendChat: messages => invoke(CHANNELS.chat.send, { messages }),
   generateChatTitle: prompt => invoke(CHANNELS.chat.title, prompt),
   onProviderFallback: callback => subscribe(CHANNELS.chat.providerFallback, callback),
+
+  // ---- Providers ------------------------------------------------------------
+  getProviderModels: providerId => invoke(CHANNELS.providers.models, providerId),
 
   // ---- Chat history -------------------------------------------------------
   loadHistory: () => invoke(CHANNELS.history.load),

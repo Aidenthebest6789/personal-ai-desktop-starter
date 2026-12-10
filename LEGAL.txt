@@ -1,104 +1,97 @@
 ﻿PERSONAL AI
-PRIVACY POLICY AND TERMS OF SERVICE
-Effective date: December 2, 2026
+PRIVACY POLICY & TERMS OF SERVICE
+Date effective: December 2, 2026
 
-Please read this document before installing Personal AI. By selecting "I accept"
-and continuing with installation, you agree to these Terms of Service and
-acknowledge the Privacy Policy below. If you do not agree, select "I disagree"
-and cancel installation.
+We ask that you read through this document prior to installing Personal AI.
+By clicking “I accept” and proceeding with installation, you agree to these
+Terms of Service and agree to the following Privacy Policy. If you do not
+agree, please click "I disagree" and cancel installation.
 
 PRIVACY POLICY
 
-1. Information handled by the app
+1. Data managed by the app
 
-Personal AI stores app settings and chat conversations in the current Windows
-user's local application data folder. Chat history is limited to the most recent
-100 saved conversations. The app does not include built-in analytics or
-telemetry in this version.
+Personal AI saves your app settings and chat logs in the application data folder
+for the current user on Windows. There is a restriction on the amount of chat history,
+which will only save your 100 latest saved conversations. No analytics or telemetry is
+available in this particular version of the app.
 
-Your Groq API key is encrypted using Electron safeStorage on Windows before it
-is saved locally. When you send a chat message, the app sends your API key as
-authorization and the chat messages needed for that request to Groq's API. The
-first message in a conversation is also sent in a separate request to generate
-that conversation's title. Groq processes these requests under its own privacy
-policy and terms. Review Groq's current terms before using the service. Do not
-include information in prompts that you are not comfortable sending to Groq.
+Your API key is encrypted via Electron safeStorage on Windows and stored
+locally. While sending a chat message, the app sends your API key as authorization
+and the chat messages required for that request to the API. The first message in a
+conversation is sent in a different request for generating the title for that
+conversation. AI handles those requests as per their privacy policy and terms.
+Refer to the terms of the AI Provider. Do not include any data that you are not
+comfortable sharing.
 
-The app checks GitHub Releases for updates and downloads release files from
-GitHub. Those network requests are subject to GitHub's privacy practices.
+Network requests made by the application to check for updates on GitHub
+Releases and to download release files are governed by GitHub's privacy policy. 
 
 2. Storage, retention, and deletion
 
-Settings and chat history remain on this Windows user account unless you delete
-them. Uninstalling Personal AI does not normally delete the app's local data.
-You can remove that data by deleting the Personal AI application data folder
-after uninstalling. Keep your own backups if you want to preserve conversations.
+The settings and chat logs will stay on this Windows user account until you
+delete them. Uninstalling Personal AI will not automatically delete this app's
+data. You can delete this data by deleting the folder for Personal AI app
+data after uninstalling. Back up your chats if you would like to save them.
 
-The app does not send chat history or settings to its developer. Chat content
-and your API key are sent to Groq only as needed to provide AI responses and
-conversation titles.
+This app will not send your chat logs or settings to its developers. Only the
+content of your chats and the API key will be sent when needed.
 
-3. Optional uninstall feedback
+3. Optional feedback for uninstalling
 
-The uninstaller may display an optional reason survey. In this version the
-feedback webhook is not configured, so survey answers are not transmitted.
-If a future version enables feedback transmission, the installer will identify
-the recipient and information sent before submission.
+Optional reason survey can be shown by the uninstaller. In this version,
+the webhook for the feedback is not set, so the feedback will not be
+transmitted. In case when the future version transmits the feedback, the
+installer will know the recipient and the data that will be transmitted.
 
-4. Children's privacy and safety
+4. Privacy and Safety of Children
 
-Family-friendly mode provides instructions intended to encourage age-appropriate
-responses, but it is not a content filter and cannot guarantee safe or accurate
-responses. A parent or guardian should supervise a child's use. Do not enter
-passwords, API keys, addresses, phone numbers, school names, precise location,
-or other sensitive information into prompts.
+Family mode includes instructions meant to elicit age-appropriate
+responses, however, it is not a content filter and does not ensure safe or correct
+responses. A child’s interaction with this system requires supervision from an adult.
+Do not input passwords, API keys, addresses, phone numbers, school name, exact location, or any personal information.
 
 5. Security and changes
 
-Local encryption and other safeguards reduce risk but cannot guarantee that
-information is secure on a compromised or shared computer. This policy may be
-updated when app behavior changes; the policy included with each installer
-applies to that version.
+Encryption and other protection measures make the process safer, 
+but nothing can guarantee that your information will be safe on an infected or shared computer. 
+This document can change according to the application changes; 
+the document provided along with each installation applies to this version.
 
 TERMS OF SERVICE
 
 1. Use of the app
 
-You are responsible for your use of Personal AI, the prompts you submit, and
-how you use its responses. You must follow applicable laws and the terms of
-Groq and other services you choose to use. Do not use the app to violate others'
-rights, create or facilitate unlawful harm, or interfere with services.
+The way in which you use the app Personal AI, the prompts that you send to it, and how you make use of the answers generated by the app 
+is your responsibility. This should be done in accordance with relevant laws and the terms of the AI Provider as well 
+as other service providers that you wish to use.
 
-2. AI responses
+2. AI generated answers
 
-AI responses can be inaccurate, incomplete, biased, or unsuitable. They are
-provided for general informational purposes and are not professional, legal,
-medical, financial, or emergency advice. Verify important information with
-qualified sources. Do not rely on the app for decisions that could affect
-health, safety, legal rights, or finances.
+The AI generated answers can be wrong, incomplete, biased, or inappropriate.
+These are provided for general information and should not be taken as
+professional, legal, medical, financial, or emergency advice. It is always a
+good idea to check any crucial information from reliable sources.
 
 3. Third-party services and updates
 
-Groq provides AI processing, and GitHub provides release hosting and update
-delivery. Your use of those services is also governed by their own terms and
-policies. Personal AI may download and install updates when you choose to apply
-them.
+The AI service provider delivers AI processing, while GitHub delivers the service of release hosting and delivery of updates. 
+Your use of their services is subject to the terms of services of those providers as well. 
+Personal AI may install updates at your discretion.
 
 4. Disclaimer and limitation
 
-To the extent permitted by law, Personal AI is provided "as is" and "as
-available," without warranties of any kind. To the extent permitted by law, its
-developers are not liable for indirect or consequential loss arising from use
-of the app or reliance on its responses. Nothing in these terms limits rights
-that cannot legally be excluded.
+Subject to the limitations under applicable law, Personal AI is made available to you “as is” and “as available,” 
+without any warranty of any kind. Subject to the limitations under applicable law, its developers do not assume any 
+liability for indirect or consequential loss incurred through its use. 
+This does not affect your rights which cannot be legally excluded.
 
 5. Contact and legal notice
 
-For app support, use the project's GitHub repository:
-https://github.com/Aidenthebest6789/personal-ai-desktop-starter
+For app support: Join the discord server (coming soon)
 
-This document is general information, not legal advice. Have a qualified
-lawyer review it before commercial distribution or reliance on it as a
-jurisdiction-specific legal notice.
+This is general information, and not legal advice. Make sure to consult
+a professional lawyer before any commercial use or application as legal
+notice in your jurisdiction.
 
 Copyright © 2026 Personal AI. All rights reserved.

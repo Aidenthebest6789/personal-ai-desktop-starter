@@ -53,7 +53,8 @@ const {
   normalizeBaseUrl,
   listProviders,
   maskKey,
-  redactSecrets
+  redactSecrets,
+  providerModels
 } = require("./providers");
 const { normalizeConversationTitle } = require("./chat-response");
 const { DuckDuckGoMcpServer } = require("./plugins/duckduckgo-mcp-server");
@@ -69,7 +70,7 @@ traceStartup("modules loaded");
 const APP_DISPLAY_NAME = "Personal AI";
 
 const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
-const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const DEFAULT_MODEL = "llama-3.1-8b-instant";
 
 // The window is shown on first paint, or after this long if the first paint is slow.
 const SHOW_WINDOW_FALLBACK_MS = 400;
@@ -904,6 +905,15 @@ function registerAppIpc() {
       return { success: false, message: "Too many incorrect PINs. Try again in 30 seconds." };
     }
     return { success: false, message: "Incorrect PIN. Try again." };
+  });
+
+  handleIpc("providers:models", async (_event, providerId) => {
+    requireUnlockedApp();
+    const provider = getProvider(providerId || "groq");
+    return {
+      models: provider.models,
+      baseUrl: provider.baseUrl
+    };
   });
 }
 

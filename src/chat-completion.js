@@ -2,7 +2,7 @@
 
 const { extractAssistantText } = require("./chat-response");
 
-const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const DEFAULT_MODEL = "llama-3.1-8b-instant";
 const MAX_TOOL_ROUNDS = 8;
 const MAX_TOOL_CALLS_PER_ROUND = 6;
 const MAX_TOOL_RESULT_CHARS = 8000;

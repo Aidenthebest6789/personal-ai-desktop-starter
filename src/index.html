@@ -162,6 +162,7 @@
           <button id="aiConfigurationSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aiConfigurationSettingsPanel" tabindex="-1" data-i18n="aiConfiguration">AI Configuration</button>
           <button id="appearanceSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="appearanceSettingsPanel" tabindex="-1" data-i18n="appearanceTab">Appearance</button>
           <button id="privacySettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="privacySettingsPanel" tabindex="-1" data-i18n="privacySecurity">Privacy &amp; security</button>
+          <button id="updateLogSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="updateLogSettingsPanel" tabindex="-1" data-i18n="updateLog">Update Log</button>
           <button id="aboutSettingsTab" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="aboutSettingsPanel" tabindex="-1" data-i18n="about">About Personal AI</button>
         </nav>
 
@@ -254,30 +255,22 @@
               <option value="together" data-i18n="providerTogether">Together</option>
               <option value="mistral" data-i18n="providerMistral">Mistral</option>
               <option value="deepseek" data-i18n="providerDeepSeek">DeepSeek</option>
-              <option value="custom" data-i18n="providerCustom">Custom</option>
-              <option value="openai-compatible" data-i18n="providerOpenAiCompatible">OpenAI-compatible</option>
+              <option value="anthropic" data-i18n="providerAnthropic">Claude</option>
             </select>
             <div class="field-help" data-i18n="aiProviderDescription">The primary provider used to generate responses.</div>
 
             <label for="aiBaseUrl" data-i18n="aiBaseUrl">Provider base URL</label>
-            <input id="aiBaseUrl" type="url" inputmode="url" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.groq.com/openai/v1" aria-describedby="aiBaseUrlNote aiBaseUrlSafety">
-            <div id="aiBaseUrlNote" class="field-help" data-i18n="aiBaseUrlDescription">The base URL of the AI provider's chat completions endpoint.</div>
-            <div id="aiBaseUrlSafety" class="field-help">Only https:// addresses are accepted. Local and private network addresses are blocked. Only Custom and OpenAI-compatible providers use this address; the other providers always use their own.</div>
+            <input id="aiBaseUrl" type="url" inputmode="url" readonly spellcheck="false" placeholder="https://api.groq.com/openai/v1" aria-describedby="aiBaseUrlNote aiBaseUrlSafety" aria-readonly="true">
+            <div id="aiBaseUrlNote" class="field-help" data-i18n="aiBaseUrlDescription">The base URL is set automatically based on your AI provider.</div>
+            <div id="aiBaseUrlSafety" class="field-help">Only https:// provider addresses are used. Local and private network addresses are blocked.</div>
 
             <label for="apiKey">API key</label>
             <input id="apiKey" type="password" maxlength="512" placeholder="Enter a new key, or leave blank to keep the saved key" autocomplete="new-password" autocapitalize="off" spellcheck="false" aria-describedby="keyStatus">
             <div id="keyStatus" class="field-help" role="status" aria-live="polite">No API key saved yet.</div>
 
             <label for="modelInput">Model</label>
-            <select id="modelInput" aria-describedby="previewModelsNote">
-              <option value="openai/gpt-oss-120b">GPT OSS 120B (Best)</option>
-              <option value="openai/gpt-oss-20b">GPT OSS 20B (Balanced)</option>
-              <option value="llama-3.3-70b-versatile">Llama 3.3 70B (Premium)</option>
-              <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (Fast But Weak)</option>
-              <option value="qwen/qwen3.8-27b">Qwen 3.8 27B (Recommended)</option>
-              <option value="minimaxai/minimax-m2.7">MiniMax M2.7 (Creative)</option>
-            </select>
-            <div id="previewModelsNote" class="field-help">Preview models may require access through your provider account.</div>
+            <select id="modelInput" aria-describedby="previewModelsNote"></select>
+            <div id="previewModelsNote" class="field-help">Models are shown for your selected provider.</div>
 
             <div class="preference-card" style="margin-top:18px">
               <div>
@@ -287,17 +280,17 @@
               <select id="fallbackProvider">
                 <option value="" data-i18n="fallbackNone">None</option>
                 <option value="groq" data-i18n="providerGroq">Groq</option>
-                <option value="openai-compatible" data-i18n="providerOpenAiCompatible">OpenAI-compatible</option>
+                <option value="anthropic" data-i18n="providerAnthropic">Claude</option>
               </select>
             </div>
-            <div class="field-help">Note: the fallback provider currently receives the same API key as the primary provider. Only choose a fallback that accepts that key.</div>
+            <div class="field-help">The fallback base URL and model match the fallback provider automatically.</div>
 
             <label for="fallbackBaseUrl" data-i18n="fallbackBaseUrl">Fallback base URL</label>
-            <input id="fallbackBaseUrl" type="url" inputmode="url" maxlength="2048" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.groq.com/openai/v1" aria-describedby="fallbackBaseUrlNote">
+            <input id="fallbackBaseUrl" type="url" inputmode="url" readonly spellcheck="false" placeholder="https://api.groq.com/openai/v1" aria-describedby="fallbackBaseUrlNote" aria-readonly="true">
             <div id="fallbackBaseUrlNote" class="field-help" data-i18n="fallbackBaseUrlDescription">The base URL of the fallback provider's chat completions endpoint.</div>
 
             <label for="fallbackModel" data-i18n="fallbackModel">Fallback model</label>
-            <input id="fallbackModel" type="text" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. openai/gpt-oss-120b" aria-describedby="fallbackModelNote">
+            <select id="fallbackModel" aria-describedby="fallbackModelNote"></select>
             <div id="fallbackModelNote" class="field-help" data-i18n="fallbackModelDescription">The model used by the fallback provider.</div>
 
             <div class="preference-card">
@@ -490,6 +483,14 @@
             </div>
           </section>
 
+          <!-- -------------------------------- Update Log --------------------- -->
+          <section id="updateLogSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="updateLogSettingsTab" tabindex="0" hidden>
+            <span class="eyebrow">UPDATES</span>
+            <h3 data-i18n="updateLog">Update Log</h3>
+            <p class="modal-description" data-i18n="updateLogDescription">Recent changes to Personal AI, newest first.</p>
+            <div id="updateLogList" class="update-log-list"></div>
+          </section>
+
           <!-- -------------------------------- About -------------------------- -->
           <section id="aboutSettingsPanel" class="settings-panel" role="tabpanel" aria-labelledby="aboutSettingsTab" tabindex="0" hidden>
             <span class="eyebrow">APP INFORMATION</span>
@@ -557,6 +558,7 @@
        Scripts
        ==================================================================== -->
   <script src="locales.js"></script>
+  <script src="update-log.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>
